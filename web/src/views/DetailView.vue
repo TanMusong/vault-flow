@@ -553,20 +553,28 @@ async function loadTask() {
   taskLoading.value = false;
 }
 
+const PAGE_SIZE = 20;
+
 async function loadDownloads(append = false) {
   const id = route.params.id as string;
   try {
-    const res = await fetch(`/api/tasks/${id}/downloads?offset=${offset.value}&limit=20`);
+    // A refresh must not move the window: refetch from the start with however
+    // many rows are already on screen, otherwise the pages loaded via
+    // "load more" get dropped and the list shifts under the user.
+    const reqOffset = append ? offset.value : 0;
+    const reqLimit = append ? PAGE_SIZE : Math.max(downloads.value.length, PAGE_SIZE);
+    const res = await fetch(`/api/tasks/${id}/downloads?offset=${reqOffset}&limit=${reqLimit}`);
     const data = await res.json();
     totalDownloads.value = data.total;
     const items = data.items.map((d: any) => ({ ...d, _open: d.state === 3 || d.state === 0 }));
     if (append) downloads.value.push(...items);
     else downloads.value = items;
+    offset.value = downloads.value.length;
   } catch (e) {}
 }
 
 function loadMore() {
-  offset.value += 20;
+  offset.value += PAGE_SIZE;
   loadDownloads(true);
 }
 
@@ -578,6 +586,20 @@ async function clearDownloads() {
 }
 
 let eventSource: EventSource | null = null;
+let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * Collapse a burst of progress events into a single reload. While a task is
+ * downloading, `download:progress` fires once per file and reloading the whole
+ * list on each one starves the UI.
+ */
+function scheduleDownloadsRefresh() {
+  if (refreshTimer) return;
+  refreshTimer = setTimeout(() => {
+    refreshTimer = null;
+    loadDownloads();
+  }, 500);
+}
 
 function connectSSE() {
   if (eventSource) eventSource.close();
@@ -588,7 +610,7 @@ function connectSSE() {
   eventSource.addEventListener('task:failed', () => { loadTask(); loadDownloads(); });
   eventSource.addEventListener('task:paused', () => { loadTask(); });
   eventSource.addEventListener('download:added', () => { loadDownloads(); loadTask(); });
-  eventSource.addEventListener('download:progress', () => { loadDownloads(); });
+  eventSource.addEventListener('download:progress', scheduleDownloadsRefresh);
   eventSource.addEventListener('task:progress', (e: MessageEvent) => {
     try {
       const data = JSON.parse(e.data);
@@ -611,6 +633,7 @@ onMounted(() => {
 
 watch(() => route.params.id, () => {
   offset.value = 0;
+  downloads.value = [];
   activeTab.value = 'overview';
   loadTask();
   loadDownloads();
@@ -625,6 +648,7 @@ watch(activeTab, (tab) => {
 
 onUnmounted(() => {
   eventSource?.close();
+  if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
 });
 </script>
 

@@ -16,6 +16,7 @@ export class StoreService {
   updateDownload = store.updateDownload;
   fixStaleDownloading = store.fixStaleDownloading;
   getDownloads = store.getDownloads;
+  getDownloadByPost = store.getDownloadByPost;
   clearDownloads = store.clearDownloads;
   hasPostDownload = store.hasPostDownload;
   hasSuccessfulDownload = store.hasSuccessfulDownload;

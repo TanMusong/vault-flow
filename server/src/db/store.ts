@@ -356,6 +356,27 @@ async function getDownloads(taskId: string, limit?: number, offset?: number): Pr
 	return { total, items };
 }
 
+/**
+ * Load only the file list and author folder for a single download record.
+ *
+ * Media previews need `files_json` and nothing else, so this deliberately skips
+ * `data_json` (the large raw metadata blob) and stops at one row instead of
+ * scanning and parsing every download for the task. The author fields let the
+ * caller disambiguate identical filenames across download subdirectories.
+ */
+async function getDownloadByPost(taskId: string, postId: string): Promise<{ files: DownloadFile[]; author: string; authorId: string } | null> {
+	const row = await duck.get<{ files_json: string; author: string; author_id: string }>(
+		'SELECT files_json, author, author_id FROM downloads WHERE task_id = ? AND post_id = ? ORDER BY id DESC LIMIT 1',
+		[taskId, postId]
+	);
+	if (!row) return null;
+	return {
+		files: safeJsonParse<DownloadFile[]>(row.files_json, []),
+		author: row.author || '',
+		authorId: row.author_id || '',
+	};
+}
+
 async function clearDownloads(taskId: string): Promise<void> {
 	await duck.write(() => duck.run('DELETE FROM downloads WHERE task_id = ?', [taskId]));
 	dropTaskIndex(taskId);
@@ -491,7 +512,7 @@ export type { Task, DownloadData, DownloadRecord, DownloadFile };
 export {
 	init, getTasks, getTask, addTask, generateTaskId, updateTask, setTaskRunState,
 	deleteTask, addDownload, updateDownload, fixStaleDownloading, getDownloads,
-	clearDownloads, hasPostDownload, hasSuccessfulDownload, getAllTaskStats,
+	getDownloadByPost, clearDownloads, hasPostDownload, hasSuccessfulDownload, getAllTaskStats,
 	updateStats, updateTaskRunStats, getUnifiedDownloads, toggleTaskPause,
 	addLog, addSystemLog, getLogs, getAllLogs, clearLogs
 };
