@@ -20,9 +20,9 @@ export class StatsController {
   constructor(private readonly store: StoreService) {}
 
   @Get('stats')
-  getStats() {
+  async getStats() {
     const now = Date.now();
-    const tasks = this.store.getTasks();
+    const tasks = await this.store.getTasks();
     let enabled = 0;
     let running = 0;
     let waiting = 0;
@@ -31,7 +31,7 @@ export class StatsController {
       if (!t.paused && t.next_run && new Date(t.next_run).getTime() <= now) running++;
       if (!t.paused && t.run_state === 2) waiting++;
     }
-    const { totalCompleted, totalSize } = this.store.getAllTaskStats();
+    const { totalCompleted, totalSize } = await this.store.getAllTaskStats();
     let sizeStr = '';
     if (totalSize >= 1073741824) sizeStr = (totalSize / 1073741824).toFixed(1) + ' GB';
     else if (totalSize >= 1048576) sizeStr = (totalSize / 1048576).toFixed(1) + ' MB';
@@ -41,8 +41,8 @@ export class StatsController {
   }
 
   @Get('stats/sidebar')
-  getSidebarStats() {
-    const { totalCompleted, taskRunsSuccess, taskRunsFailed } = this.store.getAllTaskStats();
+  async getSidebarStats() {
+    const { totalCompleted, taskRunsSuccess, taskRunsFailed } = await this.store.getAllTaskStats();
     return {
       serverStartTime: SERVER_START_TIME,
       taskRunsSuccess,

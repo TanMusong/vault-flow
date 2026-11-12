@@ -9,7 +9,7 @@ export class LogsController {
   constructor(private readonly store: StoreService) {}
 
   @Get('logs')
-  getAllLogs(
+  async getAllLogs(
     @Query('limit') limit?: string,
     @Query('offset') offset?: string,
     @Query('level') level?: string
@@ -23,8 +23,8 @@ export class LogsController {
   }
 
   @Delete('logs')
-  clearLogs() {
-    this.store.clearLogs();
+  async clearLogs() {
+    await this.store.clearLogs();
     return { ok: true };
   }
 }

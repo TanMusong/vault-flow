@@ -25,14 +25,14 @@ export class TasksController {
   ) {}
 
   @Get('tasks')
-  getTasks() {
+  async getTasks() {
     return this.store.getTasks();
   }
 
   @Get('tasks/all')
-  getAllTasks() {
+  async getAllTasks() {
     const now = Date.now();
-    let tasks = this.store.getTasks();
+    let tasks = await this.store.getTasks();
     tasks.sort(function(a, b) {
       var aRunning = !a.paused && a.next_run && new Date(a.next_run).getTime() <= now;
       var bRunning = !b.paused && b.next_run && new Date(b.next_run).getTime() <= now;
@@ -44,9 +44,9 @@ export class TasksController {
   }
 
   @Get('tasks/active')
-  getActiveTasks() {
+  async getActiveTasks() {
     const now = Date.now();
-    let tasks = this.store.getTasks();
+    let tasks = await this.store.getTasks();
     tasks = tasks.filter(function(t) { return !t.paused; });
     tasks.sort(function(a, b) {
       var aRunning = a.next_run && new Date(a.next_run).getTime() <= now;
@@ -59,8 +59,8 @@ export class TasksController {
   }
 
   @Get('tasks/:id')
-  getTask(@Param('id') id: string) {
-    const task = this.store.getTask(id);
+  async getTask(@Param('id') id: string) {
+    const task = await this.store.getTask(id);
     if (!task) throw new NotFoundException('Task not found');
     // Mask password fields in config before sending to frontend
     const registered = this.registry.getSite(task.site);
@@ -92,7 +92,7 @@ export class TasksController {
       const taskId = this.store.generateTaskId();
       const { name } = await this.runner.addTask(body.site, configData, taskId);
 
-      this.store.addTask({
+      await this.store.addTask({
         id: taskId,
         name,
         site: body.site,
@@ -100,8 +100,8 @@ export class TasksController {
         config: configData,
       });
 
-      this.scheduler.scheduleTask(this.store.getTask(taskId)!);
-      this.store.addLog(taskId, 'info', `Task created for ${body.site}`);
+      this.scheduler.scheduleTask((await this.store.getTask(taskId))!);
+      await this.store.addLog(taskId, 'info', `Task created for ${body.site}`);
       return this.store.getTask(taskId);
     } catch (err) {
       throw new BadRequestException((err as Error).message);
@@ -110,7 +110,7 @@ export class TasksController {
 
   @Put('tasks/:id')
   async updateTask(@Param('id') id: string, @Body() body: { name?: string; interval?: number; paused?: boolean; config?: Record<string, unknown> }) {
-    const task = this.store.getTask(id);
+    const task = await this.store.getTask(id);
     if (!task) throw new NotFoundException('Task not found');
 
     if (body.interval !== undefined) {
@@ -138,74 +138,74 @@ export class TasksController {
       }
     }
 
-    const updated = this.store.updateTask(id, body);
+    const updated = await this.store.updateTask(id, body);
     if (!updated) throw new NotFoundException('Task not found');
 
     if (body.config !== undefined) {
       await this.runner.updateTaskConfig(id);
     }
 
-    this.store.addLog(id, 'info', 'Task config updated');
-    this.scheduler.rescheduleTask(updated.id);
+    await this.store.addLog(id, 'info', 'Task config updated');
+    await this.scheduler.rescheduleTask(updated.id);
     return updated;
   }
 
   @Delete('tasks/:id')
   async deleteTask(@Param('id') id: string) {
-    const task = this.store.getTask(id);
+    const task = await this.store.getTask(id);
     if (!task) throw new NotFoundException('Task not found');
 
     await this.runner.deleteTask(id);
 
-    this.store.addLog(id, 'info', 'Task deleted');
+    await this.store.addLog(id, 'info', 'Task deleted');
     this.scheduler.clearTask(id);
     this.providerStorage.deleteStorageFile(id);
-    this.store.deleteTask(id);
+    await this.store.deleteTask(id);
     return { ok: true };
   }
 
   @Post('tasks/:id/run')
-  runTask(@Param('id') id: string) {
+  async runTask(@Param('id') id: string) {
     if (this.runner.isRunning(id)) {
-      this.store.addLog(id, 'warn', 'Duplicate run ignored, task already running');
+      await this.store.addLog(id, 'warn', 'Duplicate run ignored, task already running');
       return { error: 'error.task_running', statusCode: 409 };
     }
-    this.store.addLog(id, 'info', 'Manual run triggered');
-    this.store.setTaskRunState(id, { nextRun: new Date().toISOString() });
-    this.scheduler.rescheduleTask(id, true);
+    await this.store.addLog(id, 'info', 'Manual run triggered');
+    await this.store.setTaskRunState(id, { nextRun: new Date().toISOString() });
+    await this.scheduler.rescheduleTask(id, true);
     return { ok: true };
   }
 
   @Post('tasks/:id/pause')
-  pauseTask(@Param('id') id: string) {
-    const paused = this.store.toggleTaskPause(id);
+  async pauseTask(@Param('id') id: string) {
+    const paused = await this.store.toggleTaskPause(id);
     if (paused) {
       this.scheduler.clearTask(id);
-      this.store.setTaskRunState(id, { nextRun: null });
+      await this.store.setTaskRunState(id, { nextRun: null });
     } else {
-      this.scheduler.rescheduleTask(id);
+      await this.scheduler.rescheduleTask(id);
     }
-    this.store.addLog(id, 'info', paused ? 'Task paused' : 'Task resumed');
+    await this.store.addLog(id, 'info', paused ? 'Task paused' : 'Task resumed');
     this.events.emitTaskPaused(id, paused);
     return { ok: true, paused };
   }
 
   @Get('tasks/:id/downloads')
-  getTaskDownloads(@Param('id') id: string, @Query('offset') offset?: string, @Query('limit') limit?: string) {
+  async getTaskDownloads(@Param('id') id: string, @Query('offset') offset?: string, @Query('limit') limit?: string) {
     const o = parseInt(offset || '0', 10) || 0;
     const l = parseInt(limit || '20', 10) || 20;
-    const all = this.store.getDownloads(id, l, o);
+    const all = await this.store.getDownloads(id, l, o);
     return { total: all.total, items: all.items };
   }
 
   @Delete('tasks/:id/downloads')
-  clearTaskDownloads(@Param('id') id: string) {
-    this.store.clearDownloads(id);
+  async clearTaskDownloads(@Param('id') id: string) {
+    await this.store.clearDownloads(id);
     return { ok: true };
   }
 
   @Get('tasks/:id/logs')
-  getTaskLogs(@Param('id') id: string, @Query('limit') limit?: string, @Query('offset') offset?: string) {
+  async getTaskLogs(@Param('id') id: string, @Query('limit') limit?: string, @Query('offset') offset?: string) {
     const l = parseInt(limit || '50', 10) || 50;
     const o = parseInt(offset || '0', 10) || 0;
     return this.store.getLogs(id, l, o);

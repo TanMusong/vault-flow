@@ -67,8 +67,8 @@ export class ProvidersController {
   }
 
   @Get(':id/tasks')
-  getProviderTasks(@Param('id') id: string) {
-    const tasks = this.store.getTasks().filter((t: any) => t.site === id);
+  async getProviderTasks(@Param('id') id: string) {
+    const tasks = (await this.store.getTasks()).filter((t: any) => t.site === id);
     return { count: tasks.length, tasks: tasks.map(t => ({ id: t.id, name: t.name })) };
   }
 
@@ -137,13 +137,13 @@ export class ProvidersController {
   }
 
   @Delete(':id')
-  deleteProvider(@Param('id') id: string) {
+  async deleteProvider(@Param('id') id: string) {
     const registered = this.registry.getSite(id);
     if (!registered) {
       throw new NotFoundException(`Provider not found: ${id}`);
     }
 
-    const tasks = this.store.getTasks().filter((t: any) => t.site === id);
+    const tasks = (await this.store.getTasks()).filter((t: any) => t.site === id);
     if (tasks.length > 0) {
       throw new BadRequestException(`Cannot delete provider with ${tasks.length} associated task(s). Please delete the tasks first.`);
     }

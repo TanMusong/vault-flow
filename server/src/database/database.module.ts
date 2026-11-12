@@ -8,5 +8,5 @@ import { init as initStore } from '../db/store';
   exports: [StoreService],
 })
 export class DatabaseModule implements OnModuleInit {
-  onModuleInit() { initStore(); }
+  async onModuleInit() { await initStore(); }
 }

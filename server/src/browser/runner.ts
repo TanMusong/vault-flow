@@ -48,7 +48,11 @@ function createProviderContext(taskId: string, cfg: TaskConfig): ProviderContext
 		hasSuccessfulDownloadRecord: (postId: string) => store.hasSuccessfulDownload(taskId, postId),
 		hasPostDownloadRecord: (postId: string) => store.hasPostDownload(taskId, postId),
 		addLog: (level: string, message: string) => store.addLog(taskId, level, message),
-		saveConfig: (cfg: TaskConfig) => { store.updateTask(taskId, { config: cfg }); },
+		saveConfig: (cfg: TaskConfig) => {
+			// ProviderContext requires a synchronous callback; the write itself is
+			// queued on the store's serialized write chain.
+			void store.updateTask(taskId, { config: cfg }).catch((err) => console.error('[runner] saveConfig failed:', (err as Error).message));
+		},
 		fs: {
 			existsSync: (p: string) => fs.existsSync(p),
 			mkdirSync: (p: string, opts?: { recursive?: boolean }) => fs.mkdirSync(p, opts),
@@ -63,7 +67,7 @@ function createProviderContext(taskId: string, cfg: TaskConfig): ProviderContext
 
 async function runTask(taskId: string): Promise<TaskResult> {
 	if (runningTasks.has(taskId)) throw new Error('error.task_running');
-	const task = store.getTask(taskId);
+	const task = await store.getTask(taskId);
 	if (!task) throw new Error(`Task ${taskId} not found`);
 	if (task.paused) throw new Error(`Task ${taskId} is paused`);
 	const registered = getSite(task.site);
@@ -72,7 +76,7 @@ async function runTask(taskId: string): Promise<TaskResult> {
 	if (!site) throw new Error(`Site "${task.site}" not installed`);
 
 	runningTasks.add(taskId);
-	store.setTaskRunState(taskId, { nextRun: new Date().toISOString(), run_state: 1 });
+	await store.setTaskRunState(taskId, { nextRun: new Date().toISOString(), run_state: 1 });
 	events.emitTaskStarted(taskId, task.name);
 	const startTime = Date.now();
 
@@ -80,7 +84,7 @@ async function runTask(taskId: string): Promise<TaskResult> {
 		const ctx = createProviderContext(taskId, task.config);
 		const result = await site.executeTask(ctx);
 
-		store.setTaskRunState(taskId, { last_state: result.state, nextRun: new Date(Date.now() + (task.interval || 1800) * 1000).toISOString(), run_state: 0 });
+		await store.setTaskRunState(taskId, { last_state: result.state, nextRun: new Date(Date.now() + (task.interval || 1800) * 1000).toISOString(), run_state: 0 });
 		store.updateTaskRunStats(result.state === 1);
 		store.addLog(taskId, 'info', `Task completed: ${task.name}, downloaded ${result.downloaded}, failed ${result.failed}, duration ${result.duration}ms`);
 		events.emitTaskCompleted(taskId, result);
@@ -90,7 +94,7 @@ async function runTask(taskId: string): Promise<TaskResult> {
 		const message = (err as Error).message;
 		store.addLog(taskId, 'error', message);
 		const result: TaskResult = { state: 2 as any, message, downloaded: 0, failed: 0, total: 0, duration: Date.now() - startTime };
-		store.setTaskRunState(taskId, { last_state: 2, run_state: 0 });
+		await store.setTaskRunState(taskId, { last_state: 2, run_state: 0 });
 		store.updateTaskRunStats(false);
 		events.emitTaskFailed(taskId, message);
 		throw err;
@@ -116,7 +120,7 @@ async function addTask(siteId: string, config: TaskConfig, taskId: string): Prom
 }
 
 async function deleteTask(taskId: string): Promise<void> {
-	const task = store.getTask(taskId);
+	const task = await store.getTask(taskId);
 	if (!task) throw new Error(`Task ${taskId} not found`);
 	const registered = getSite(task.site);
 	if (!registered) throw new Error(`Site "${task.site}" not registered`);
@@ -132,7 +136,7 @@ async function deleteTask(taskId: string): Promise<void> {
 }
 
 async function updateTaskConfig(taskId: string): Promise<void> {
-	const task = store.getTask(taskId);
+	const task = await store.getTask(taskId);
 	if (!task) throw new Error(`Task ${taskId} not found`);
 	const registered = getSite(task.site);
 	if (!registered) throw new Error(`Site "${task.site}" not registered`);

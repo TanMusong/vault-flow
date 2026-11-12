@@ -30,15 +30,15 @@ export class AppModule implements OnModuleInit {
     private readonly scheduler: SchedulerService,
   ) {}
 
-  onModuleInit() {
+  async onModuleInit() {
     // Fix stale downloading records on startup
-    const tasks = this.store.getTasks();
+    const tasks = await this.store.getTasks();
     for (const t of tasks) {
-      const fixed = this.store.fixStaleDownloading(t.id);
+      const fixed = await this.store.fixStaleDownloading(t.id);
       if (fixed > 0) console.log(`[startup] Fixed ${fixed} stale downloading record(s) for task "${t.name}"`);
     }
 
     // Start scheduler for all non-paused tasks
-    this.scheduler.startAll();
+    await this.scheduler.startAll();
   }
 }

@@ -12,15 +12,15 @@ export class PreviewController {
   ) {}
 
   @Get('tasks/:id/preview/:postId/:filename')
-  preview(
+  async preview(
     @Param('id') taskId: string,
     @Param('postId') postId: string,
     @Param('filename') filename: string,
     @Res() res: Response,
   ) {
-    const task = this.store.getTask(taskId);
+    const task = await this.store.getTask(taskId);
     if (!task) throw new HttpException('task not found', 404);
-    const { items: downloads } = this.store.getDownloads(taskId);
+    const { items: downloads } = await this.store.getDownloads(taskId);
     const dl = downloads.find(d => d.post_id === postId);
     if (!dl) throw new HttpException('download not found', 404);
     const file = dl.files.find(f => f.filename === filename && f.fileStatus === 'success');
