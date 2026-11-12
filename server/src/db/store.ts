@@ -1,7 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import * as duck from './duck';
-import { migrateSqliteToDuck } from './migrate-sqlite';
+import { migrateSqliteToDuck, restoreCountersFromLegacy } from './migrate-sqlite';
 import { config } from '../config/manager';
 import type { Task, DownloadData, DownloadRecord, DownloadFile } from '../types';
 
@@ -133,6 +133,16 @@ async function init(): Promise<void> {
 	}
 
 	await duck.exec(`INSERT INTO stats (id) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM stats WHERE id = 1)`);
+
+	// Counters written before the integer binding fix may hold wrapped values.
+	// Prefer restoring the pre-upgrade snapshot (the upgrade always keeps a
+	// backup), and only rebuild from the download rows when there is none.
+	const repaired = await duck.get<{ value: string }>('SELECT value FROM meta WHERE key = ?', ['stats_recomputed_at']);
+	if (!repaired) {
+		const restored = await restoreCountersFromLegacy(config.databaseDir);
+		if (!restored) await recomputeStats();
+		await duck.run('INSERT INTO meta (key, value) VALUES (?, ?)', ['stats_recomputed_at', new Date().toISOString()]);
+	}
 
 	await loadPostIndex();
 }
@@ -417,6 +427,46 @@ function updateTaskRunStats(success: boolean): void {
 			duck.run(`UPDATE stats SET ${field} = ${field} + 1, updated_at = strftime(now(), '%Y-%m-%d %H:%M:%S') WHERE id = 1`)
 		)
 		.catch((err) => console.error('[store] updateTaskRunStats failed:', err));
+}
+
+/**
+ * Rebuild the denormalised size counters from the download records.
+ *
+ * `stats.total_size` and `tasks.total_size` are maintained incrementally, but a
+ * counter that arrived through the SQLite upgrade could exceed 2^31 and was
+ * silently wrapped into a negative value by the old integer binding. The
+ * download records still carry the real per-file sizes, so the counters can
+ * always be reconstructed from them.
+ */
+async function recomputeStats(): Promise<void> {
+	const rows = await duck.all<{ task_id: string; files_json: string }>(
+		'SELECT task_id, files_json FROM downloads WHERE state = 1'
+	);
+
+	const perTask = new Map<string, number>();
+	let totalSize = 0;
+	for (const row of rows) {
+		const size = safeJsonParse<DownloadFile[]>(row.files_json, [])
+			.reduce((sum, f) => sum + (f.fileSize || 0), 0);
+		totalSize += size;
+		perTask.set(row.task_id, (perTask.get(row.task_id) || 0) + size);
+	}
+
+	const before = await getAllTaskStats();
+	await duck.write(async () => {
+		await duck.run('UPDATE tasks SET total_size = 0');
+		for (const [taskId, size] of perTask) {
+			await duck.run('UPDATE tasks SET total_size = ? WHERE id = ?', [size, taskId]);
+		}
+		await duck.run(
+			`UPDATE stats SET completed_count = ?, total_size = ?, updated_at = strftime(now(), '%Y-%m-%d %H:%M:%S') WHERE id = 1`,
+			[rows.length, totalSize]
+		);
+	});
+
+	console.log(`[store] Recomputed size counters from ${rows.length} successful download(s):`);
+	console.log(`[store]   totalSize ${before.totalSize} -> ${totalSize}`);
+	console.log(`[store]   completed ${before.totalCompleted} -> ${rows.length}`);
 }
 
 // ─── Logs ───────────────────────────────────────────────────────────

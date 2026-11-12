@@ -241,6 +241,87 @@ async function rollback(): Promise<void> {
 	console.error('[migrate] Import rolled back; legacy SQLite file left in place for retry');
 }
 
+/**
+ * Locate the pre-DuckDB database: the untouched original if a migration never
+ * completed, otherwise the newest timestamped backup kept by a successful one.
+ */
+function findLegacyFile(databaseDir: string): string | null {
+	const live = path.join(databaseDir, LEGACY_DB_NAME);
+	if (fs.existsSync(live)) return live;
+
+	let newest: string | null = null;
+	try {
+		for (const name of fs.readdirSync(databaseDir)) {
+			if (!name.startsWith(`${LEGACY_DB_NAME}.migrated-`)) continue;
+			if (name.endsWith('-wal') || name.endsWith('-shm')) continue;
+			if (!newest || name > newest) newest = name;
+		}
+	} catch {
+		return null;
+	}
+	return newest ? path.join(databaseDir, newest) : null;
+}
+
+/**
+ * Put the size counters back to their pre-upgrade values, read straight from the
+ * legacy SQLite file.
+ *
+ * The counters are denormalised aggregates maintained incrementally, so they are
+ * not reproducible from the download rows alone — `files_json` may under-report
+ * sizes for older records. The legacy file is the authoritative snapshot and the
+ * upgrade always keeps one, so prefer it over recomputation.
+ *
+ * Returns false when no legacy file is available and the caller should fall back
+ * to rebuilding the counters from the download records.
+ */
+export async function restoreCountersFromLegacy(databaseDir: string): Promise<boolean> {
+	const legacyPath = findLegacyFile(databaseDir);
+	if (!legacyPath) return false;
+
+	let sqlite: DatabaseSync;
+	try {
+		sqlite = new DatabaseSync(legacyPath, { readOnly: true });
+	} catch (err) {
+		console.error(`[migrate] Could not read legacy database ${legacyPath}: ${(err as Error).message}`);
+		return false;
+	}
+
+	try {
+		if (!tableExists(sqlite, 'stats')) return false;
+
+		const stats = readStats(sqlite);
+		if (!stats) return false;
+
+		const taskTotals = tableExists(sqlite, 'tasks')
+			? sqlite.prepare('SELECT id, total_size FROM tasks').all() as Array<{ id: string; total_size: number }>
+			: [];
+
+		await duck.write(async () => {
+			for (const t of taskTotals) {
+				await duck.run('UPDATE tasks SET total_size = ? WHERE id = ?', [t.total_size ?? 0, t.id]);
+			}
+			await duck.run(
+				`UPDATE stats SET completed_count = ?, total_size = ?, task_runs_success = ?, task_runs_failed = ? WHERE id = 1`,
+				[
+					(stats.completed_count ?? 0) as number,
+					(stats.total_size ?? 0) as number,
+					(stats.task_runs_success ?? 0) as number,
+					(stats.task_runs_failed ?? 0) as number,
+				]
+			);
+		});
+
+		console.log(`[migrate] Restored size counters from ${path.basename(legacyPath)}`);
+		console.log(`[migrate]   totalSize -> ${stats.total_size ?? 0}, completed -> ${stats.completed_count ?? 0}`);
+		return true;
+	} catch (err) {
+		console.error(`[migrate] Could not restore counters from ${legacyPath}: ${(err as Error).message}`);
+		return false;
+	} finally {
+		try { sqlite.close(); } catch { /* ignore */ }
+	}
+}
+
 function renameLegacyFiles(databaseDir: string, legacyPath: string): string {
 	const stamp = new Date().toISOString().replace(/[:.]/g, '-');
 	const backupPath = `${legacyPath}.migrated-${stamp}`;

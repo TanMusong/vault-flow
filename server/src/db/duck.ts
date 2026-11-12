@@ -22,7 +22,22 @@ function normalizeValue(value: unknown): unknown {
 }
 
 function normalizeParams(params: SqlParam[]): DuckDBValue[] {
-	return params.map((p) => (p === undefined ? null : normalizeValue(p))) as DuckDBValue[];
+	return params.map(toBindValue);
+}
+
+/**
+ * Prepare one value for parameter binding.
+ *
+ * DuckDB's node binding infers INT32 for a plain JS integer, so anything above
+ * 2^31-1 is silently wrapped modulo 2^32 — a multi-gigabyte counter would come
+ * back negative. Integers are therefore handed over as `bigint`, which binds as
+ * INT64. Values are only collapsed to `number` on the way *out*.
+ */
+function toBindValue(param: SqlParam): DuckDBValue {
+	if (param === undefined || param === null) return null;
+	if (typeof param === 'bigint') return param;
+	if (typeof param === 'number' && Number.isSafeInteger(param)) return BigInt(param);
+	return param as DuckDBValue;
 }
 
 function normalizeRow(row: Record<string, unknown>): SqlRow {
