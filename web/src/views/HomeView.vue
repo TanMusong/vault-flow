@@ -80,12 +80,12 @@
             <i :class="downloadIcon(d)"></i>
           </div>
           <div class="dl-info">
-            <div class="dl-name">{{ d.author || d.taskName }}</div>
-            <div class="dl-meta">{{ d.desc || 'No description' }}</div>
+            <MarqueeLine class="dl-name" :text="d.author || d.taskName" :speed="32" />
+            <MarqueeLine class="dl-meta" :text="d.desc || 'No description'" :speed="32" />
           </div>
           <div class="dl-status">
             <div class="dl-status-top"><span class="dl-resource">{{ resourceText(d) }}</span> <div :class="d.state === 1 ? 'dl-success' : 'dl-fail'">{{ d.state === 1 ? t('status.completed') : t('status.failed') }}</div></div>
-            <div class="dl-time">{{ formatTime(d.created_at) }}</div>
+            <div class="dl-time">{{ isNarrow ? formatTimeShort(d.created_at) : formatTime(d.created_at) }}</div>
           </div>
         </div>
       </div>
@@ -145,6 +145,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { t, getLocale } from '../locales/index';
+import MarqueeLine from '../components/MarqueeLine.vue';
 
 const router = useRouter();
 
@@ -183,6 +184,15 @@ function closeDownloadDetail() { selectedDownload.value = null; }
 function formatTime(timeStr: string) {
   if (!timeStr) return '';
   return new Date(timeStr.includes('T') ? timeStr : timeStr.replace(' ', 'T') + 'Z').toLocaleString();
+}
+
+/** Compact timestamp for narrow rows, where the full locale string would crowd
+ *  the resource count off the line. */
+function formatTimeShort(timeStr: string) {
+  if (!timeStr) return '';
+  const d = new Date(timeStr.includes('T') ? timeStr : timeStr.replace(' ', 'T') + 'Z');
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 function formatSize(bytes: number) {
   if (!bytes) return '0 B';
@@ -262,6 +272,11 @@ function formatInterval(s: number) {
 let countdownTimer: ReturnType<typeof setInterval>;
 let eventSource: EventSource | null = null;
 
+// Drives the narrow-screen download row layout and its compact timestamp.
+const narrowQuery = window.matchMedia('(max-width: 768px)');
+const isNarrow = ref(narrowQuery.matches);
+const onNarrowChange = (e: MediaQueryListEvent) => { isNarrow.value = e.matches; };
+
 async function refresh() {
   try {
     const [statsRes, tasksRes, dlRes, providersRes] = await Promise.all([
@@ -318,10 +333,12 @@ onMounted(() => {
   refresh();
   countdownTimer = setInterval(() => { now.value = Date.now(); }, 1000);
   connectSSE();
+  narrowQuery.addEventListener('change', onNarrowChange);
 });
 onUnmounted(() => {
   clearInterval(countdownTimer);
   eventSource?.close();
+  narrowQuery.removeEventListener('change', onNarrowChange);
 });
 </script>
 
@@ -345,14 +362,28 @@ onUnmounted(() => {
 .download-row:last-child { border-bottom: none; }
 .dl-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 16px; color: #95989e; flex-shrink: 0; }
 .dl-info { flex: 1; min-width: 0; }
-.dl-name { font-size: 13px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dl-name { font-size: 13px; color: #fff; }
 .dl-meta { font-size: 12px; color: #95989e; margin-top: 2px; }
 .dl-status { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 60px; }
 .dl-status-top { display: flex; align-items: center; gap: 6px; }
 .dl-success { font-size: 12px; color: #4caf50; font-weight: 500; }
 .dl-fail { font-size: 12px; color: #f44336; font-weight: 500; }
 .dl-resource { font-size: 11px; color: #95989e; }
-.dl-time { font-size: 11px; color: #95989e; }
+.dl-time { font-size: 11px; color: #95989e; white-space: nowrap; }
+
+/* Narrow screens: the side-by-side status column squeezes the title and
+   description, so the resource count, state and time drop to their own line.
+   The line is left un-indented and set smaller so both the resource text and
+   the timestamp stay readable in the remaining width. */
+@media (max-width: 768px) {
+  .download-row { flex-wrap: wrap; row-gap: 2px; }
+  .dl-info { flex: 1 1 calc(100% - 56px); }
+  .dl-status { flex: 1 0 100%; flex-direction: row; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin-top: 2px; }
+  .dl-status-top { min-width: 0; flex: 1; overflow: hidden; display: flex; align-items: center; gap: 6px; }
+  .dl-resource { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px; }
+  .dl-success, .dl-fail { font-size: 10px; flex-shrink: 0; }
+  .dl-time { font-size: 10px; flex-shrink: 0; }
+}
 
 .dl-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 100; backdrop-filter: blur(4px); }
 .dl-overlay-card { background: #14171a; border: 1px solid #16181b; border-radius: 12px; width: 90%; max-width: 1100px; max-height: 90vh; display: flex; overflow: hidden; position: relative; }
