@@ -8,7 +8,6 @@ import { Response } from 'express';
 import { config, getLocale, setLocale } from '../config/manager';
 import { RegistryService } from '../browser/registry.service';
 import { VersionCheckService } from '../provider/version-check.service';
-import { ProviderStorageService } from '../provider/provider-storage.service';
 import { StoreService } from '../database/store.service';
 import { EventHubService } from '../events/event-hub.service';
 
@@ -28,7 +27,6 @@ export class ProvidersController {
   constructor(
     private readonly registry: RegistryService,
     private readonly versionCheck: VersionCheckService,
-    private readonly providerStorage: ProviderStorageService,
     private readonly store: StoreService,
     private readonly events: EventHubService,
   ) {}
@@ -155,7 +153,6 @@ export class ProvidersController {
 
     this.registry.removeProvider(id);
     this.versionCheck.clearUpdate(id);
-    this.providerStorage.deleteStorageFile(id);
 
     this.store.addSystemLog('info', `Provider ${id} deleted`);
 

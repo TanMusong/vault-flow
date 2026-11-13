@@ -123,16 +123,15 @@ async function addTask(siteId: string, config: TaskConfig, taskId: string): Prom
 async function deleteTask(taskId: string): Promise<void> {
 	const task = await store.getTask(taskId);
 	if (!task) throw new Error(`Task ${taskId} not found`);
+	// Tolerate missing/broken providers so tasks can always be cleaned up.
 	const registered = getSite(task.site);
-	if (!registered) throw new Error(`Site "${task.site}" not registered`);
-	const site = registered.provider;
-	if (!site) throw new Error(`Site "${task.site}" not installed`);
-
-	const ctx = createProviderContext(taskId, task.config);
-	const result = await site.deleteTask(ctx, taskId);
-
-	if (!result.success) {
-		throw new Error(result.message);
+	const site = registered?.provider;
+	if (site) {
+		const ctx = createProviderContext(taskId, task.config);
+		const result = await site.deleteTask(ctx, taskId);
+		if (!result.success) {
+			throw new Error(result.message);
+		}
 	}
 }
 

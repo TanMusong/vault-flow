@@ -178,6 +178,10 @@ export class TasksController {
     const task = await this.store.getTask(id);
     if (!task) throw new NotFoundException('Task not found');
 
+    if (this.runner.isRunning(id)) {
+      throw new BadRequestException('Cannot delete a running task; stop it first');
+    }
+
     await this.runner.deleteTask(id);
 
     await this.store.addLog(id, 'info', 'Task deleted');
