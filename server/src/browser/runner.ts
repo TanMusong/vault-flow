@@ -67,37 +67,38 @@ function createProviderContext(taskId: string, cfg: TaskConfig): ProviderContext
 
 async function runTask(taskId: string): Promise<TaskResult> {
 	if (runningTasks.has(taskId)) throw new Error('error.task_running');
-	const task = await store.getTask(taskId);
-	if (!task) throw new Error(`Task ${taskId} not found`);
-	if (task.paused) throw new Error(`Task ${taskId} is paused`);
-	const registered = getSite(task.site);
-	if (!registered) throw new Error(`Site "${task.site}" not registered`);
-	const site = registered.provider;
-	if (!site) throw new Error(`Site "${task.site}" not installed`);
-
+	// Reserve the slot synchronously before any await to prevent TOCTOU races.
 	runningTasks.add(taskId);
-	await store.setTaskRunState(taskId, { nextRun: new Date().toISOString(), run_state: 1 });
-	events.emitTaskStarted(taskId, task.name);
-	const startTime = Date.now();
-
 	try {
-		const ctx = createProviderContext(taskId, task.config);
-		const result = await site.executeTask(ctx);
+		const task = await store.getTask(taskId);
+		if (!task) throw new Error(`Task ${taskId} not found`);
+		if (task.paused) throw new Error(`Task ${taskId} is paused`);
+		const registered = getSite(task.site);
+		if (!registered) throw new Error(`Site "${task.site}" not registered`);
+		const site = registered.provider;
+		if (!site) throw new Error(`Site "${task.site}" not installed`);
 
-		await store.setTaskRunState(taskId, { last_state: result.state, nextRun: new Date(Date.now() + (task.interval || 1800) * 1000).toISOString(), run_state: 0 });
-		store.updateTaskRunStats(result.state === 1);
-		store.addLog(taskId, 'info', `Task completed: ${task.name}, downloaded ${result.downloaded}, failed ${result.failed}, duration ${result.duration}ms`);
-		events.emitTaskCompleted(taskId, result);
-		return result;
+		await store.setTaskRunState(taskId, { nextRun: new Date().toISOString(), run_state: 1 });
+		events.emitTaskStarted(taskId, task.name);
 
-	} catch (err) {
-		const message = (err as Error).message;
-		store.addLog(taskId, 'error', message);
-		const result: TaskResult = { state: 2 as any, message, downloaded: 0, failed: 0, total: 0, duration: Date.now() - startTime };
-		await store.setTaskRunState(taskId, { last_state: 2, run_state: 0 });
-		store.updateTaskRunStats(false);
-		events.emitTaskFailed(taskId, message);
-		throw err;
+		try {
+			const ctx = createProviderContext(taskId, task.config);
+			const result = await site.executeTask(ctx);
+
+			await store.setTaskRunState(taskId, { last_state: result.state, nextRun: new Date(Date.now() + (task.interval || 1800) * 1000).toISOString(), run_state: 0 });
+			store.updateTaskRunStats(result.state === 1);
+			store.addLog(taskId, 'info', `Task completed: ${task.name}, downloaded ${result.downloaded}, failed ${result.failed}, duration ${result.duration}ms`);
+			events.emitTaskCompleted(taskId, result);
+			return result;
+
+		} catch (err) {
+			const message = (err as Error).message;
+			store.addLog(taskId, 'error', message);
+			await store.setTaskRunState(taskId, { last_state: 0, run_state: 0 });
+			store.updateTaskRunStats(false);
+			events.emitTaskFailed(taskId, message);
+			throw err;
+		}
 	} finally {
 		runningTasks.delete(taskId);
 	}
