@@ -575,7 +575,6 @@ async function loadDownloads(append = false) {
 }
 
 function loadMore() {
-  offset.value += PAGE_SIZE;
   loadDownloads(true);
 }
 
