@@ -110,6 +110,10 @@ export class TasksController {
     if (!body.site) throw new BadRequestException('site required');
     const configData = body.config || {};
 
+    const interval = parseTaskInterval(configData.interval, 1800);
+    if (interval === null) throw new BadRequestException('interval must be at least 600 seconds');
+    configData.interval = interval;
+
     try {
       const taskId = this.store.generateTaskId();
       const { name } = await this.runner.addTask(body.site, configData, taskId);
@@ -118,7 +122,7 @@ export class TasksController {
         id: taskId,
         name,
         site: body.site,
-        interval: Number(configData.interval) || 1800,
+        interval,
         config: configData,
       });
 
