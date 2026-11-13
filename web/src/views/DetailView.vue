@@ -586,6 +586,7 @@ async function clearDownloads() {
 }
 
 let eventSource: EventSource | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
@@ -621,7 +622,7 @@ function connectSSE() {
   });
   eventSource.onerror = () => {
     eventSource?.close();
-    setTimeout(connectSSE, 3000);
+    reconnectTimer = setTimeout(connectSSE, 3000);
   };
 }
 
@@ -648,6 +649,7 @@ watch(activeTab, (tab) => {
 
 onUnmounted(() => {
   eventSource?.close();
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
 });
 </script>

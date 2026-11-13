@@ -84,6 +84,7 @@ function countdownText(task: any) {
 
 let countdownTimer: ReturnType<typeof setInterval>;
 let eventSource: EventSource | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function refresh() {
   try {
@@ -123,7 +124,7 @@ function connectSSE() {
   });
   eventSource.onerror = () => {
     eventSource?.close();
-    setTimeout(connectSSE, 3000);
+    reconnectTimer = setTimeout(connectSSE, 3000);
   };
 }
 
@@ -135,5 +136,6 @@ onMounted(() => {
 onUnmounted(() => {
   clearInterval(countdownTimer);
   eventSource?.close();
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
 });
 </script>

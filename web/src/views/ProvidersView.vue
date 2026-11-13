@@ -109,6 +109,7 @@ const downloadingId = ref<string | null>(null);
 const downloadProgress = ref(0);
 
 let eventSource: EventSource | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 function getLocalizedValue(value: string | Record<string, string>): string {
   if (typeof value === 'string') return value;
@@ -233,7 +234,7 @@ function connectSSE() {
   });
   eventSource.onerror = () => {
     eventSource?.close();
-    setTimeout(connectSSE, 5000);
+    reconnectTimer = setTimeout(connectSSE, 5000);
   };
 }
 
@@ -244,6 +245,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   eventSource?.close();
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
 });
 </script>
 

@@ -272,6 +272,7 @@ function formatInterval(s: number) {
 
 let countdownTimer: ReturnType<typeof setInterval>;
 let eventSource: EventSource | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Drives the narrow-screen download row layout and its compact timestamp.
 const narrowQuery = window.matchMedia('(max-width: 768px)');
@@ -326,7 +327,7 @@ function connectSSE() {
 
   eventSource.onerror = () => {
     eventSource?.close();
-    setTimeout(connectSSE, 3000);
+    reconnectTimer = setTimeout(connectSSE, 3000);
   };
 }
 
@@ -339,6 +340,7 @@ onMounted(() => {
 onUnmounted(() => {
   clearInterval(countdownTimer);
   eventSource?.close();
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   narrowQuery.removeEventListener('change', onNarrowChange);
 });
 </script>

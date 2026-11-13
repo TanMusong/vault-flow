@@ -246,6 +246,7 @@ function toggleSidebar() {
 }
 
 let eventSource: EventSource | null = null;
+let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let nowTimer: ReturnType<typeof setInterval>;
 
 function onResize() {
@@ -290,6 +291,7 @@ onMounted(async () => {
 onUnmounted(() => {
   clearInterval(nowTimer);
   eventSource?.close();
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   window.removeEventListener('resize', onResize);
 });
 
@@ -329,7 +331,7 @@ function connectSSE() {
   eventSource.addEventListener('provider:update-available', () => { providerHasUpdate.value = true; });
   eventSource.onerror = () => {
     eventSource?.close();
-    setTimeout(connectSSE, 3000);
+    reconnectTimer = setTimeout(connectSSE, 3000);
   };
 }
 
