@@ -213,7 +213,7 @@ const currentMedia = computed(() => {
 function prevMedia() { if (mediaIndex.value > 0) mediaIndex.value--; }
 function nextMedia() { if (mediaIndex.value < overlayFiles.value.length - 1) mediaIndex.value++; }
 
-function isDownloading(task: Task) { return task.next_run && new Date(task.next_run).getTime() <= now.value && !task.paused; }
+function isDownloading(task: Task) { return task.run_state === 1 && !task.paused; }
 function progressPercent(task: Task): string {
   if (!task._progress) return '0%';
   const [done, total] = task._progress.split('/').map(Number);

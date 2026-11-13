@@ -320,7 +320,7 @@ function closeDownloadDetail() { selectedDownload.value = null; }
 
 const isDownloading = computed(() => {
   if (!task.value || task.value.paused) return false;
-  return task.value.next_run && new Date(task.value.next_run).getTime() <= Date.now();
+  return task.value.run_state === 1;
 });
 
 const providerConfig = reactive<Record<string, any>>({});

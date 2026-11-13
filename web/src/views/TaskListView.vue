@@ -44,7 +44,7 @@ const tasksLoading = ref(true);
 const now = ref(Date.now());
 const siteNames = ref<Record<string, string | Record<string, string>>>({});
 
-function isDownloading(task: any) { return task.next_run && new Date(task.next_run).getTime() <= now.value && !task.paused; }
+function isDownloading(task: any) { return task.run_state === 1 && !task.paused; }
 function getSiteName(site: string): string {
   const name = siteNames.value[site];
   if (!name) return site;

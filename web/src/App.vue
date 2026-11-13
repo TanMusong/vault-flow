@@ -363,7 +363,7 @@ const now = ref(Date.now());
 
 const isDetailDownloading = computed(() => {
   if (!detailTask.value || detailTask.value.paused) return false;
-  return detailTask.value.next_run && new Date(detailTask.value.next_run).getTime() <= now.value;
+  return detailTask.value.run_state === 1;
 });
 
 watch(() => route.params.id, (id) => {

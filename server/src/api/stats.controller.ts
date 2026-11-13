@@ -28,7 +28,7 @@ export class StatsController {
     let waiting = 0;
     for (const t of tasks) {
       if (!t.paused) enabled++;
-      if (!t.paused && t.next_run && new Date(t.next_run).getTime() <= now) running++;
+      if (!t.paused && t.run_state === 1) running++;
       if (!t.paused && t.run_state === 2) waiting++;
     }
     const { totalCompleted, totalSize } = await this.store.getAllTaskStats();
