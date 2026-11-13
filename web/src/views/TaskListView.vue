@@ -21,7 +21,7 @@
             <span v-if="isDownloading(task)" class="task-row-progress-count">{{ task._progress && task._progress !== '0/0' ? task._progress : '' }}</span>
           </div>
           <div class="task-row-bar" :class="isDownloading(task) ? 'active' : 'idle'">
-            <div v-if="isDownloading(task)" class="task-row-bar-fill" style="width:0%;"></div>
+            <div v-if="isDownloading(task)" class="task-row-bar-fill" :style="{ width: progressPercent(task) }"></div>
           </div>
         </div>
         <div class="task-row-buttons">
@@ -45,6 +45,13 @@ const now = ref(Date.now());
 const siteNames = ref<Record<string, string | Record<string, string>>>({});
 
 function isDownloading(task: any) { return task.run_state === 1 && !task.paused; }
+
+function progressPercent(task: any): string {
+  if (!task._progress) return '0%';
+  const [done, total] = task._progress.split('/').map(Number);
+  if (!total || total === 0) return '0%';
+  return Math.min(100, Math.round((done / total) * 100)) + '%';
+}
 function getSiteName(site: string): string {
   const name = siteNames.value[site];
   if (!name) return site;

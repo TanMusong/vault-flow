@@ -352,11 +352,11 @@ async function getDownloads(taskId: string, limit?: number, offset?: number): Pr
 	const columns = `id, task_id, post_id, author, author_id, "desc", state, state_message, files_json, data_json, created_at`;
 	const rows = limit !== undefined
 		? await duck.all<Record<string, unknown>>(
-			`SELECT ${columns} FROM downloads WHERE task_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+			`SELECT ${columns} FROM downloads WHERE task_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
 			[taskId, limit, offset || 0]
 		)
 		: await duck.all<Record<string, unknown>>(
-			`SELECT ${columns} FROM downloads WHERE task_id = ? ORDER BY created_at DESC`,
+			`SELECT ${columns} FROM downloads WHERE task_id = ? ORDER BY created_at DESC, id DESC`,
 			[taskId]
 		);
 	const items = rows.map((r) => ({
@@ -562,8 +562,12 @@ async function getUnifiedDownloads(limit: number, cursor?: string): Promise<{ it
 }
 
 function parseCursor(cursor: string): [string, string, number] {
-	const c = JSON.parse(cursor) as { created_at: string; id: number };
-	return [c.created_at, c.created_at, c.id];
+	try {
+		const c = JSON.parse(cursor) as { created_at: string; id: number };
+		return [c.created_at, c.created_at, c.id];
+	} catch {
+		throw new Error('Invalid cursor');
+	}
 }
 
 export type { Task, DownloadData, DownloadRecord, DownloadFile };

@@ -25,6 +25,10 @@ export class ProviderStorageService {
     try {
       return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
     } catch (_e) {
+      // Corrupt JSON — preserve the file for inspection instead of silently wiping it
+      try {
+        fs.renameSync(filePath, filePath + '.corrupt');
+      } catch { /* ignore */ }
       return {};
     }
   }

@@ -135,7 +135,7 @@ async function deleteTask(taskId: string): Promise<void> {
 	}
 }
 
-async function updateTaskConfig(taskId: string): Promise<void> {
+async function updateTaskConfig(taskId: string, newConfig?: Record<string, unknown>): Promise<void> {
 	const task = await store.getTask(taskId);
 	if (!task) throw new Error(`Task ${taskId} not found`);
 	const registered = getSite(task.site);
@@ -143,7 +143,7 @@ async function updateTaskConfig(taskId: string): Promise<void> {
 	const site = registered.provider;
 	if (!site) throw new Error(`Site "${task.site}" not installed`);
 
-	const ctx = createProviderContext(taskId, task.config);
+	const ctx = createProviderContext(taskId, newConfig ?? task.config);
 	await site.onTaskConfigUpdate(ctx, taskId);
 }
 

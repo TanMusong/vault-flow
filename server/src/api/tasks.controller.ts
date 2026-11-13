@@ -160,12 +160,13 @@ export class TasksController {
       }
     }
 
+    // Notify provider BEFORE persisting — per contract, error prevents save
+    if (body.config !== undefined) {
+      await this.runner.updateTaskConfig(id, body.config);
+    }
+
     const updated = await this.store.updateTask(id, body);
     if (!updated) throw new NotFoundException('Task not found');
-
-    if (body.config !== undefined) {
-      await this.runner.updateTaskConfig(id);
-    }
 
     await this.store.addLog(id, 'info', 'Task config updated');
     await this.scheduler.rescheduleTask(updated.id);
@@ -219,8 +220,8 @@ export class TasksController {
 
   @Get('tasks/:id/downloads')
   async getTaskDownloads(@Param('id') id: string, @Query('offset') offset?: string, @Query('limit') limit?: string) {
-    const o = parseInt(offset || '0', 10) || 0;
-    const l = parseInt(limit || '20', 10) || 20;
+    const o = Math.max(parseInt(offset || '0', 10) || 0, 0);
+    const l = Math.min(Math.max(parseInt(limit || '20', 10) || 20, 1), 500);
     const all = await this.store.getDownloads(id, l, o);
     return { total: all.total, items: all.items };
   }
@@ -233,8 +234,8 @@ export class TasksController {
 
   @Get('tasks/:id/logs')
   async getTaskLogs(@Param('id') id: string, @Query('limit') limit?: string, @Query('offset') offset?: string) {
-    const l = parseInt(limit || '50', 10) || 50;
-    const o = parseInt(offset || '0', 10) || 0;
+    const l = Math.min(Math.max(parseInt(limit || '50', 10) || 50, 1), 500);
+    const o = Math.max(parseInt(offset || '0', 10) || 0, 0);
     return this.store.getLogs(id, l, o);
   }
 }

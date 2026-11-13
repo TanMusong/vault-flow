@@ -173,6 +173,11 @@ function init(): void {
 					continue;
 				}
 
+				if (manifest.id !== entry.name) {
+					console.warn(`[provider-runtime] Provider ${entry.name}: manifest.id "${manifest.id}" does not match directory name, skipping`);
+					continue;
+				}
+
 				const iconPath = path.join(providerDir, manifest.icon);
 				if (!fs.existsSync(iconPath)) {
 					console.warn(`[provider-runtime] Provider ${entry.name}: icon file not found: ${manifest.icon}`);
