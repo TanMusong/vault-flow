@@ -13,6 +13,35 @@ function parseTaskInterval(value: unknown, fallback: number): number | null {
   return Math.floor(interval);
 }
 
+/** Collect config keys flagged as `password` in the provider manifest schema. */
+function collectPasswordKeys(manifestConfig: unknown[]): Set<string> {
+  const keys = new Set<string>();
+  const walk = (items: unknown[]) => {
+    for (const item of items) {
+      if (item && typeof item === 'object') {
+        const obj = item as any;
+        if (obj.password && obj.key) keys.add(obj.key);
+        if (obj.on) walk(obj.on);
+        if (obj.off) walk(obj.off);
+      }
+    }
+  };
+  walk(manifestConfig);
+  return keys;
+}
+
+/** Return a copy of the task with password-flagged config values replaced by ''. */
+function maskTaskConfig(task: { config?: Record<string, unknown>; site: string }, manifestConfig?: unknown[]): typeof task {
+  if (!manifestConfig || !task.config) return task;
+  const pwKeys = collectPasswordKeys(manifestConfig);
+  if (pwKeys.size === 0) return task;
+  const masked = { ...task.config };
+  for (const key of pwKeys) {
+    if (masked[key] !== undefined) masked[key] = '';
+  }
+  return { ...task, config: masked };
+}
+
 @Controller('api')
 export class TasksController {
   constructor(
@@ -26,7 +55,11 @@ export class TasksController {
 
   @Get('tasks')
   async getTasks() {
-    return this.store.getTasks();
+    const tasks = await this.store.getTasks();
+    return tasks.map(t => {
+      const reg = this.registry.getSite(t.site);
+      return maskTaskConfig(t, reg?.manifest?.config);
+    });
   }
 
   @Get('tasks/all')
@@ -40,7 +73,10 @@ export class TasksController {
       if (!aRunning && bRunning) return 1;
       return 0;
     });
-    return tasks;
+    return tasks.map(t => {
+      const reg = this.registry.getSite(t.site);
+      return maskTaskConfig(t, reg?.manifest?.config);
+    });
   }
 
   @Get('tasks/active')
@@ -55,32 +91,18 @@ export class TasksController {
       if (!aRunning && bRunning) return 1;
       return 0;
     });
-    return tasks.slice(0, 4);
+    return tasks.slice(0, 4).map(t => {
+      const reg = this.registry.getSite(t.site);
+      return maskTaskConfig(t, reg?.manifest?.config);
+    });
   }
 
   @Get('tasks/:id')
   async getTask(@Param('id') id: string) {
     const task = await this.store.getTask(id);
     if (!task) throw new NotFoundException('Task not found');
-    // Mask password fields in config before sending to frontend
     const registered = this.registry.getSite(task.site);
-    if (registered?.manifest?.config && task.config) {
-      const masked = { ...task.config };
-      const findPasswordFields = (items: unknown[]) => {
-        for (const item of items) {
-          if (item && typeof item === 'object') {
-            if ((item as any).password && masked[(item as any).key] !== undefined) {
-              masked[(item as any).key] = '';
-            }
-            if ((item as any).on) findPasswordFields((item as any).on);
-            if ((item as any).off) findPasswordFields((item as any).off);
-          }
-        }
-      };
-      findPasswordFields(registered.manifest.config);
-      return { ...task, config: masked };
-    }
-    return task;
+    return maskTaskConfig(task, registered?.manifest?.config);
   }
 
   @Post('tasks')
@@ -102,7 +124,9 @@ export class TasksController {
 
       this.scheduler.scheduleTask((await this.store.getTask(taskId))!);
       await this.store.addLog(taskId, 'info', `Task created for ${body.site}`);
-      return this.store.getTask(taskId);
+      const created = await this.store.getTask(taskId);
+      const reg = this.registry.getSite(body.site);
+      return maskTaskConfig(created!, reg?.manifest?.config);
     } catch (err) {
       throw new BadRequestException((err as Error).message);
     }
@@ -123,18 +147,12 @@ export class TasksController {
     if (body.config) {
       const registered = this.registry.getSite(task.site);
       if (registered?.manifest?.config) {
-        const findPasswordFields = (items: unknown[]) => {
-          for (const item of items) {
-            if (item && typeof item === 'object') {
-              if ((item as any).password && body.config![(item as any).key] === '') {
-                body.config![(item as any).key] = task.config[(item as any).key];
-              }
-              if ((item as any).on) findPasswordFields((item as any).on);
-              if ((item as any).off) findPasswordFields((item as any).off);
-            }
+        const pwKeys = collectPasswordKeys(registered.manifest.config);
+        for (const key of pwKeys) {
+          if (body.config[key] === '') {
+            body.config[key] = task.config[key];
           }
-        };
-        findPasswordFields(registered.manifest.config);
+        }
       }
     }
 
@@ -147,7 +165,8 @@ export class TasksController {
 
     await this.store.addLog(id, 'info', 'Task config updated');
     await this.scheduler.rescheduleTask(updated.id);
-    return updated;
+    const reg = this.registry.getSite(task.site);
+    return maskTaskConfig(updated, reg?.manifest?.config);
   }
 
   @Delete('tasks/:id')
