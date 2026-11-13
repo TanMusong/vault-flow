@@ -141,7 +141,6 @@ function switchLocale(code: string) {
 const providerUploading = ref(false);
 const providerProgress = ref(0);
 const providerError = ref('');
-import { loadIcons } from './stores/icon-cache';
 
 function triggerProviderInstall() {
   const input = document.createElement('input');
@@ -269,7 +268,6 @@ onMounted(async () => {
   // Initial fetch
   fetch('/api/locale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale: currentLocale.value }) });
   fetchSidebarStats();
-  loadIcons();
   // Check core version
   fetch('/api/version').then(r => r.json()).then(data => {
     if (data.hasUpdate) coreHasUpdate.value = true;

@@ -1,11 +1,9 @@
 import { Module, OnModuleInit, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
-import { EventEmitterModule } from '@nestjs/event-emitter';
 import { DatabaseModule } from './database/database.module';
 import { EventsModule } from './events/events.module';
 import { BrowserModule } from './browser/browser.module';
-import { DownloaderModule } from './downloader/downloader.module';
 import { SchedulerModule } from './scheduler/scheduler.module';
 import { ApiModule } from './api/api.module';
 import { StoreService } from './database/store.service';
@@ -16,11 +14,9 @@ import * as duck from './db/duck';
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
-    EventEmitterModule.forRoot(),
     DatabaseModule,
     EventsModule,
     BrowserModule,
-    DownloaderModule,
     SchedulerModule,
     ApiModule,
   ],
