@@ -155,7 +155,7 @@ export class PreviewController implements OnModuleInit {
     if (!range) {
       res.setHeader('Content-Length', stat.size);
       res.status(200);
-      fs.createReadStream(filePath).pipe(res);
+      fs.createReadStream(filePath).on('error', () => res.destroy()).pipe(res);
       return;
     }
 
@@ -186,6 +186,6 @@ export class PreviewController implements OnModuleInit {
     res.status(206);
     res.setHeader('Content-Range', `bytes ${start}-${end}/${stat.size}`);
     res.setHeader('Content-Length', end - start + 1);
-    fs.createReadStream(filePath, { start, end }).pipe(res);
+    fs.createReadStream(filePath, { start, end }).on('error', () => res.destroy()).pipe(res);
   }
 }

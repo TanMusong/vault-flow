@@ -61,7 +61,7 @@ export class ProvidersController {
 
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'public, max-age=86400');
-    fs.createReadStream(iconPath).pipe(res);
+    fs.createReadStream(iconPath).on('error', () => res.destroy()).pipe(res);
   }
 
   @Get(':id/tasks')

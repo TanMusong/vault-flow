@@ -1,4 +1,4 @@
-import { Module, OnModuleInit } from '@nestjs/common';
+import { Module, OnModuleInit, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
 import { EventEmitterModule } from '@nestjs/event-emitter';
@@ -10,6 +10,7 @@ import { SchedulerModule } from './scheduler/scheduler.module';
 import { ApiModule } from './api/api.module';
 import { StoreService } from './database/store.service';
 import { SchedulerService } from './scheduler/scheduler.service';
+import * as duck from './db/duck';
 
 @Module({
   imports: [
@@ -24,7 +25,7 @@ import { SchedulerService } from './scheduler/scheduler.service';
     ApiModule,
   ],
 })
-export class AppModule implements OnModuleInit {
+export class AppModule implements OnModuleInit, OnApplicationShutdown {
   constructor(
     private readonly store: StoreService,
     private readonly scheduler: SchedulerService,
@@ -44,5 +45,11 @@ export class AppModule implements OnModuleInit {
 
     // Start scheduler for all non-paused tasks
     await this.scheduler.startAll();
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    // Flush queued writes and close the DuckDB connection.
+    await duck.drain().catch(() => {});
+    duck.close();
   }
 }

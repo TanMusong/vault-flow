@@ -48,6 +48,7 @@ function authMiddleware(req: Request, res: Response, next: NextFunction): void {
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.enableShutdownHooks();
   // Restrict CORS: same-origin (SERVE_STATIC / Vite proxy) needs none; allow only localhost origins.
   app.enableCors({
     origin: [

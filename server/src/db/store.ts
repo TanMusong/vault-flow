@@ -241,11 +241,13 @@ async function deleteTask(id: string): Promise<void> {
 }
 
 async function toggleTaskPause(taskId: string): Promise<boolean> {
-	const task = await getTask(taskId);
-	if (!task) return false;
-	const newPaused = task.paused ? 0 : 1;
-	await duck.run('UPDATE tasks SET paused = ? WHERE id = ?', [newPaused, taskId]);
-	return !!newPaused;
+	return duck.write(async () => {
+		const task = await getTask(taskId);
+		if (!task) return false;
+		const newPaused = task.paused ? 0 : 1;
+		await duck.run('UPDATE tasks SET paused = ? WHERE id = ?', [newPaused, taskId]);
+		return !!newPaused;
+	});
 }
 
 // ─── Downloads ──────────────────────────────────────────────────────

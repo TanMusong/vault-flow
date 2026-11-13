@@ -33,17 +33,17 @@ function createProviderContext(taskId: string, cfg: TaskConfig): ProviderContext
 		},
 		addDownloadRecord: (data: DownloadData) => {
 			store.addDownload(taskId, data);
-			events.emitDownloadAdded(taskId, data);
+			try { events.emitDownloadAdded(taskId, data); } catch { /* SSE serialization errors must not kill the task */ }
 		},
 		updateDownloadRecord: (postId: string, data: { state?: number; stateMessage?: string; files?: DownloadFile[] }) => {
 			store.updateDownload(taskId, postId, data);
-			events.emitDownloadProgress(taskId, postId, data.files || [], data.state);
+			try { events.emitDownloadProgress(taskId, postId, data.files || [], data.state); } catch { /* ignore */ }
 		},
 		emitDownloadProgress: (postId: string, files: DownloadFile[]) => {
-			events.emitDownloadProgress(taskId, postId, files);
+			try { events.emitDownloadProgress(taskId, postId, files); } catch { /* ignore */ }
 		},
 		emitTaskProgress: (processed: number, total: number) => {
-			events.emitTaskProgress(taskId, processed, total);
+			try { events.emitTaskProgress(taskId, processed, total); } catch { /* ignore */ }
 		},
 		hasSuccessfulDownloadRecord: (postId: string) => store.hasSuccessfulDownload(taskId, postId),
 		hasPostDownloadRecord: (postId: string) => store.hasPostDownload(taskId, postId),
