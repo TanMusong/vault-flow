@@ -339,6 +339,12 @@ async function fixStaleDownloading(taskId: string): Promise<number> {
 	);
 }
 
+async function resetStaleRunStates(): Promise<number> {
+	return duck.write(() =>
+		duck.run(`UPDATE tasks SET run_state = 0 WHERE run_state = 1`)
+	);
+}
+
 async function getDownloads(taskId: string, limit?: number, offset?: number): Promise<{ total: number; items: DownloadRecord[] }> {
 	const total = await duck.count('SELECT count(*) AS c FROM downloads WHERE task_id = ?', [taskId]);
 	const columns = `id, task_id, post_id, author, author_id, "desc", state, state_message, files_json, data_json, created_at`;
@@ -561,7 +567,7 @@ function parseCursor(cursor: string): [string, string, number] {
 export type { Task, DownloadData, DownloadRecord, DownloadFile };
 export {
 	init, getTasks, getTask, addTask, generateTaskId, updateTask, setTaskRunState,
-	deleteTask, addDownload, updateDownload, fixStaleDownloading, getDownloads,
+	deleteTask, addDownload, updateDownload, fixStaleDownloading, resetStaleRunStates, getDownloads,
 	getDownloadByPost, clearDownloads, hasPostDownload, hasSuccessfulDownload, getAllTaskStats,
 	updateStats, updateTaskRunStats, getUnifiedDownloads, toggleTaskPause,
 	addLog, addSystemLog, getLogs, getAllLogs, clearLogs

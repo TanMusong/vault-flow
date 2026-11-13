@@ -10,49 +10,64 @@ const queueCheckTimer = { timer: null as ReturnType<typeof setTimeout> | null };
 function msToNext(intervalMs: number, nextRun: string | null): number {
 	if (!nextRun) return intervalMs;
 	const remaining = new Date(nextRun).getTime() - Date.now();
-	if (remaining < 0) return intervalMs;
+	if (remaining < 0) return 0; // overdue → run immediately
 	return remaining;
+}
+
+/** Set (or replace) a task's timer, always clearing any previous one. */
+function setTimer(taskId: string, delay: number, fn: () => void): void {
+	clearTask(taskId);
+	const timer = setTimeout(fn, delay);
+	timers.set(taskId, timer);
+}
+
+/**
+ * Shared "run task then reschedule" logic used by both the interval tick
+ * and the queue dequeue path.
+ */
+async function executeAndReschedule(taskId: string): Promise<void> {
+	const current = await store.getTask(taskId);
+	if (!current || current.paused) return;
+
+	if (getRunningCount() >= config.maxRunningTasks) {
+		await store.setTaskRunState(taskId, { run_state: 2 });
+		console.log(`[scheduler] Task "${current.name}" queued (${getRunningCount()}/${config.maxRunningTasks} slots used)`);
+		scheduleQueueCheck();
+		return;
+	}
+
+	console.log(`[scheduler] Running task: ${current.name} (${current.id})`);
+	try {
+		await runTask(taskId);
+	} catch (err) {
+		console.error(`[scheduler] Task ${taskId} failed:`, (err as Error).message);
+		store.addLog(taskId, 'error', `Scheduler run failed: ${(err as Error).message}`);
+	}
+
+	const updated = await store.getTask(taskId);
+	if (updated && !updated.paused) {
+		const delayMs = updated.interval * 1000;
+		const nextRun = new Date(Date.now() + delayMs).toISOString();
+		setTimer(taskId, delayMs, () => {
+			void executeAndReschedule(taskId).catch((err) => console.error('[scheduler] tick failed:', (err as Error).message));
+		});
+		await store.setTaskRunState(taskId, { nextRun });
+		events.emitSchedulerUpdated(taskId, nextRun);
+	}
+	scheduleQueueCheck();
 }
 
 function scheduleTask(task: Task, immediate?: boolean): void {
 	clearTask(task.id);
-
 	if (task.paused) return;
 
 	const intervalMs = (task.interval || 1800) * 1000;
-
-	async function tick(): Promise<void> {
-		const current = await store.getTask(task.id);
-		if (!current || current.paused) return;
-
-		if (getRunningCount() >= config.maxRunningTasks) {
-			await store.setTaskRunState(current.id, { run_state: 2 });
-			console.log(`[scheduler] Task "${current.name}" queued (${getRunningCount()}/${config.maxRunningTasks} slots used)`);
-			scheduleQueueCheck();
-			return;
-		}
-
-		console.log(`[scheduler] Running task: ${current.name} (${current.id})`);
-		try {
-			await runTask(current.id);
-		} catch (err) {
-			console.error(`[scheduler] Task ${current.id} failed:`, (err as Error).message);
-			store.addLog(current.id, 'error', `Scheduler run failed: ${(err as Error).message}`);
-		}
-		const updated = await store.getTask(current.id);
-		if (updated && !updated.paused) {
-			const nextRun = new Date(Date.now() + updated.interval * 1000).toISOString();
-			const timer = setTimeout(() => { void tick().catch((err) => console.error('[scheduler] tick failed:', (err as Error).message)); }, updated.interval * 1000);
-			timers.set(current.id, timer);
-			await store.setTaskRunState(current.id, { nextRun });
-			events.emitSchedulerUpdated(current.id, nextRun);
-		}
-		scheduleQueueCheck();
-	}
-
 	const delay = immediate ? 0 : msToNext(intervalMs, task.next_run);
-	const timer = setTimeout(() => { void tick().catch((err) => console.error('[scheduler] tick failed:', (err as Error).message)); }, delay);
-	timers.set(task.id, timer);
+
+	setTimer(task.id, delay, () => {
+		void executeAndReschedule(task.id).catch((err) => console.error('[scheduler] tick failed:', (err as Error).message));
+	});
+
 	const nextRun = new Date(Date.now() + delay).toISOString();
 	void store.setTaskRunState(task.id, { nextRun }).catch((err) => console.error('[scheduler] setTaskRunState failed:', (err as Error).message));
 	events.emitSchedulerUpdated(task.id, nextRun);
@@ -80,70 +95,15 @@ async function processQueue(): Promise<void> {
 	const task = waiting[0];
 	console.log(`[scheduler] Dequeuing task: ${task.name} (${task.id})`);
 
-	const existingTimer = timers.get(task.id);
-	if (existingTimer) {
-		clearTimeout(existingTimer);
-		timers.delete(task.id);
-	}
-
-	async function runQueued(): Promise<void> {
-		if (getRunningCount() >= config.maxRunningTasks) {
-			scheduleQueueCheck();
-			return;
-		}
-		console.log(`[scheduler] Running queued task: ${task.name} (${task.id})`);
-		try {
-			await runTask(task.id);
-		} catch (err) {
-			console.error(`[scheduler] Queued task ${task.id} failed:`, (err as Error).message);
-			store.addLog(task.id, 'error', `Scheduler run failed: ${(err as Error).message}`);
-		}
-		const updated = await store.getTask(task.id);
-		if (updated && !updated.paused) {
-			const nextRun = new Date(Date.now() + updated.interval * 1000).toISOString();
-			const timer = setTimeout(() => { void tickAfterQueue(updated.id).catch((err) => console.error('[scheduler] tick failed:', (err as Error).message)); }, updated.interval * 1000);
-			timers.set(task.id, timer);
-			await store.setTaskRunState(task.id, { nextRun });
-			events.emitSchedulerUpdated(task.id, nextRun);
-		}
-		scheduleQueueCheck();
-	}
-
-	async function tickAfterQueue(taskId: string): Promise<void> {
-		const current = await store.getTask(taskId);
-		if (!current || current.paused) return;
-
-		if (getRunningCount() >= config.maxRunningTasks) {
-			await store.setTaskRunState(current.id, { run_state: 2 });
-			console.log(`[scheduler] Task "${current.name}" queued (${getRunningCount()}/${config.maxRunningTasks} slots used)`);
-			scheduleQueueCheck();
-			return;
-		}
-
-		console.log(`[scheduler] Running task: ${current.name} (${current.id})`);
-		try {
-			await runTask(current.id);
-		} catch (err) {
-			console.error(`[scheduler] Task ${current.id} failed:`, (err as Error).message);
-			store.addLog(current.id, 'error', `Scheduler run failed: ${(err as Error).message}`);
-		}
-		const updated = await store.getTask(current.id);
-		if (updated && !updated.paused) {
-			const nextRun = new Date(Date.now() + updated.interval * 1000).toISOString();
-			const timer = setTimeout(() => { void tickAfterQueue(current.id).catch((err) => console.error('[scheduler] tick failed:', (err as Error).message)); }, updated.interval * 1000);
-			timers.set(current.id, timer);
-			await store.setTaskRunState(current.id, { nextRun });
-			events.emitSchedulerUpdated(current.id, nextRun);
-		}
-		scheduleQueueCheck();
-	}
-
-	void runQueued().catch((err) => console.error('[scheduler] runQueued failed:', (err as Error).message));
+	// Clear any existing timer before the task runs so it can't double-fire.
+	clearTask(task.id);
+	void executeAndReschedule(task.id).catch((err) => console.error('[scheduler] runQueued failed:', (err as Error).message));
 }
 
 function clearTask(taskId: string): void {
-	if (timers.has(taskId)) {
-		clearTimeout(timers.get(taskId)!);
+	const timer = timers.get(taskId);
+	if (timer !== undefined) {
+		clearTimeout(timer);
 		timers.delete(taskId);
 	}
 }

@@ -38,6 +38,10 @@ export class AppModule implements OnModuleInit {
       if (fixed > 0) console.log(`[startup] Fixed ${fixed} stale downloading record(s) for task "${t.name}"`);
     }
 
+    // Reset tasks stuck in running state from a previous crash
+    const staleCount = await this.store.resetStaleRunStates();
+    if (staleCount > 0) console.log(`[startup] Reset ${staleCount} task(s) stuck in running state`);
+
     // Start scheduler for all non-paused tasks
     await this.scheduler.startAll();
   }
