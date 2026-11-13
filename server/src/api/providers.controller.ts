@@ -188,18 +188,40 @@ export class ProvidersController {
   private async downloadAndInstall(id: string, downloadUrl: string): Promise<void> {
     const providerDir = path.join(config.providerDir, id);
     const tmpDir = path.join(os.tmpdir(), `vault-flow-install-${id}-${Date.now()}`);
+    const MAX_ZIP_SIZE = 100 * 1024 * 1024; // 100 MB
+
+    // Validate URL scheme
+    let parsed: URL;
+    try {
+      parsed = new URL(downloadUrl);
+    } catch {
+      throw new BadRequestException('Invalid download URL');
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      throw new BadRequestException('Download URL must be http(s)');
+    }
 
     try {
       if (!fs.existsSync(config.providerDir)) {
         fs.mkdirSync(config.providerDir, { recursive: true });
       }
 
-      // Download zip with progress
-      const response = await fetch(downloadUrl);
+      // Download zip with progress + timeout + size cap
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30_000);
+      let response: globalThis.Response;
+      try {
+        response = await fetch(downloadUrl, { signal: controller.signal });
+      } finally {
+        clearTimeout(timeout);
+      }
       if (!response.ok) {
         throw new Error('Failed to download provider');
       }
       const totalBytes = Number(response.headers.get('content-length')) || 0;
+      if (totalBytes > MAX_ZIP_SIZE) {
+        throw new BadRequestException(`Provider zip too large (${totalBytes} bytes, max ${MAX_ZIP_SIZE})`);
+      }
       const reader = response.body?.getReader();
       if (!reader) throw new Error('Failed to read response body');
 
@@ -209,8 +231,11 @@ export class ProvidersController {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        chunks.push(value);
         receivedBytes += value.length;
+        if (receivedBytes > MAX_ZIP_SIZE) {
+          throw new BadRequestException('Provider zip exceeds size limit');
+        }
+        chunks.push(value);
         if (totalBytes > 0) {
           this.events.emitProviderProgress(id, Math.floor((receivedBytes / totalBytes) * 99));
         }
@@ -252,19 +277,34 @@ export class ProvidersController {
         throw new BadRequestException(`Provider id mismatch: ${manifest.id} vs ${id}`);
       }
 
-      // Delete old provider if exists
-      if (fs.existsSync(providerDir)) {
-        fs.rmSync(providerDir, { recursive: true, force: true });
+      // Atomic replace: stage new version, then swap
+      const backupDir = providerDir + '.bak';
+      if (fs.existsSync(backupDir)) {
+        fs.rmSync(backupDir, { recursive: true, force: true });
       }
-
-      // Copy new provider
-      fs.cpSync(sourceDir, providerDir, { recursive: true });
-
-      // Install provider-api dependency
-      await this.installProviderApi(providerDir);
-
-      // Load provider
-      await this.registry.reloadProvider(id);
+      if (fs.existsSync(providerDir)) {
+        fs.renameSync(providerDir, backupDir);
+      }
+      try {
+        fs.cpSync(sourceDir, providerDir, { recursive: true });
+        // Install provider-api dependency
+        await this.installProviderApi(providerDir);
+        // Load provider
+        await this.registry.reloadProvider(id);
+        // Success — remove backup
+        if (fs.existsSync(backupDir)) {
+          fs.rmSync(backupDir, { recursive: true, force: true });
+        }
+      } catch (err) {
+        // Rollback: restore old provider
+        if (fs.existsSync(providerDir)) {
+          fs.rmSync(providerDir, { recursive: true, force: true });
+        }
+        if (fs.existsSync(backupDir)) {
+          fs.renameSync(backupDir, providerDir);
+        }
+        throw err;
+      }
 
       this.logger.log(`Provider ${id} installed/updated successfully`);
     } catch (err) {
@@ -283,7 +323,7 @@ export class ProvidersController {
 
     const { execSync } = require('child_process');
     try {
-      execSync('npm install --production --no-bin-links', { cwd: providerDir, stdio: 'pipe' });
+      execSync('npm install --production --no-bin-links --ignore-scripts', { cwd: providerDir, stdio: 'pipe' });
     } catch (e: any) {
       const stderr = e.stderr?.toString() || '';
       const stdout = e.stdout?.toString() || '';
