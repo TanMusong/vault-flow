@@ -22,6 +22,23 @@ interface RegisteredProvider {
 }
 
 const providers = new Map<string, RegisteredProvider>();
+const iconCache = new Map<string, string>();
+
+function getIconBase64(providerDir: string, iconFile: string): string {
+	const iconPath = path.join(providerDir || path.resolve(__dirname, '../../providers'), iconFile);
+	const cached = iconCache.get(iconPath);
+	if (cached !== undefined) return cached;
+	let iconBase64 = '';
+	if (fs.existsSync(iconPath)) {
+		const ext = path.extname(iconPath).toLowerCase();
+		const mimeTypes: Record<string, string> = { '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+		const mime = mimeTypes[ext] || 'image/png';
+		const data = fs.readFileSync(iconPath);
+		iconBase64 = `data:${mime};base64,${data.toString('base64')}`;
+	}
+	iconCache.set(iconPath, iconBase64);
+	return iconBase64;
+}
 
 function register(providerDir: string, provider: VaultProvider, manifest: ProviderManifest, version: string): void {
 	providers.set(manifest.id, { provider, manifest, providerDir, version, installed: true });
@@ -35,11 +52,12 @@ function removeProvider(id: string): void {
 	const reg = providers.get(id);
 	if (reg && !reg.installed) return;
 	if (reg) {
-		// If it was installed (loaded from filesystem), mark as uninstalled
-		// but keep it in registry if it's a built-in provider
 		reg.installed = false;
 		reg.provider = null;
 		reg.version = '';
+		// Invalidate icon cache for this provider
+		const iconPath = path.join(reg.providerDir || path.resolve(__dirname, '../../providers'), reg.manifest.icon);
+		iconCache.delete(iconPath);
 	} else {
 		providers.delete(id);
 	}
@@ -75,15 +93,7 @@ function getAllSites(): Array<{
 		enabled: boolean;
 	}> = [];
 	providers.forEach((reg) => {
-		const iconPath = path.join(reg.providerDir || path.resolve(__dirname, '../../providers'), reg.manifest.icon);
-		let iconBase64 = '';
-		if (fs.existsSync(iconPath)) {
-			const ext = path.extname(iconPath).toLowerCase();
-			const mimeTypes: Record<string, string> = { '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
-			const mime = mimeTypes[ext] || 'image/png';
-			const data = fs.readFileSync(iconPath);
-			iconBase64 = `data:${mime};base64,${data.toString('base64')}`;
-		}
+		const iconBase64 = getIconBase64(reg.providerDir, reg.manifest.icon);
 		result.push({
 			id: reg.manifest.id,
 			name: reg.manifest.name,
