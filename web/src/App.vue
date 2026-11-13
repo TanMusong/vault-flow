@@ -211,7 +211,8 @@ async function installProvider(file: File) {
     });
 
     // Refresh providers list by reloading the page component
-    router.replace({ path: '/providers', force: true });
+    // Force remount of ProvidersView via unique query (router-view keyed by fullPath)
+    router.replace({ path: '/providers', query: { _t: Date.now().toString() } });
   } catch (e) {
     providerError.value = (e as Error).message;
     setTimeout(() => { providerError.value = ''; }, 5000);

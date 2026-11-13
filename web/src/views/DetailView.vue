@@ -458,7 +458,7 @@ async function deleteTask() {
 
 const countdownText = computed(() => {
   if (!task.value || isDownloading.value || task.value.paused) return '';
-  const diff = new Date(task.value.next_run).getTime() - Date.now();
+  const diff = new Date(task.value.next_run).getTime() - now.value;
   if (diff <= 0) return '';
   const m = Math.floor(diff / 60000);
   const h = Math.floor(m / 60);
@@ -588,6 +588,8 @@ async function clearDownloads() {
 let eventSource: EventSource | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+let nowTimer: ReturnType<typeof setInterval>;
+const now = ref(Date.now());
 
 /**
  * Collapse a burst of progress events into a single reload. While a task is
@@ -630,6 +632,7 @@ onMounted(() => {
   loadTask();
   loadDownloads();
   connectSSE();
+  nowTimer = setInterval(() => { now.value = Date.now(); }, 1000);
 });
 
 watch(() => route.params.id, () => {
@@ -649,6 +652,7 @@ watch(activeTab, (tab) => {
 
 onUnmounted(() => {
   eventSource?.close();
+  clearInterval(nowTimer);
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
 });
