@@ -118,7 +118,7 @@
           </div>
           <div class="dl-overlay-info">
             <h3 class="dl-overlay-title">{{ selectedDownload.author || 'Unknown' }}</h3>
-            <div class="dl-overlay-url" v-if="selectedDownload.data_json?.detailUrl"><a :href="selectedDownload.data_json.detailUrl" target="_blank">{{ selectedDownload.data_json.detailUrl }}</a></div>
+            <div class="dl-overlay-url" v-if="selectedDownload.data_json?.detailUrl"><a :href="safeUrl(selectedDownload.data_json.detailUrl)" target="_blank" rel="noopener noreferrer">{{ selectedDownload.data_json.detailUrl }}</a></div>
             <p class="dl-overlay-desc">{{ selectedDownload.desc || 'No description' }}</p>
             <div class="dl-overlay-meta">
               <div class="dl-meta-item"><span class="dl-meta-label" v-t="'overlay.download_time'"></span><span class="dl-meta-value">{{ formatTime(selectedDownload.created_at) }}</span></div>
@@ -145,6 +145,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { t, getLocale } from '../locales/index';
+import { safeUrl } from '../utils';
 import MarqueeLine from '../components/MarqueeLine.vue';
 
 const router = useRouter();

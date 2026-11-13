@@ -21,8 +21,8 @@
     <hr class="about-divider">
     <p class="about-p" v-t="'about.donate'"></p>
     <div style="display:flex;gap:12px;justify-content:center;margin-top:8px;">
-      <a href="https://www.afdian.com/a/tanmusong" target="_blank"><img src="/afdian.png" height="40"></a>
-      <a href="https://ko-fi.com/tanmusong" target="_blank"><img src="/ko-fi.png" height="40"></a>
+      <a href="https://www.afdian.com/a/tanmusong" target="_blank" rel="noopener noreferrer"><img src="/afdian.png" height="40"></a>
+      <a href="https://ko-fi.com/tanmusong" target="_blank" rel="noopener noreferrer"><img src="/ko-fi.png" height="40"></a>
     </div>
   </div>
 </template>

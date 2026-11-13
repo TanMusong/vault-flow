@@ -233,7 +233,7 @@
         </div>
         <div class="dl-overlay-info">
           <h3 class="dl-overlay-title">{{ selectedDownload.author || 'Unknown' }}</h3>
-          <div class="dl-overlay-url" v-if="selectedDownload.post_id"><a :href="getDownloadUrl(selectedDownload)" target="_blank">{{ getDownloadUrl(selectedDownload) }}</a></div>
+          <div class="dl-overlay-url" v-if="selectedDownload.post_id"><a :href="safeUrl(getDownloadUrl(selectedDownload))" target="_blank" rel="noopener noreferrer">{{ getDownloadUrl(selectedDownload) }}</a></div>
           <p class="dl-overlay-desc">{{ selectedDownload.desc || 'No description' }}</p>
           <div class="dl-overlay-meta">
             <div class="dl-meta-item"><span class="dl-meta-label" v-t="'overlay.download_time'"></span><span class="dl-meta-value">{{ formatTime(selectedDownload.created_at) }}</span></div>
@@ -259,6 +259,7 @@
 import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { t, getLocale } from '../locales/index';
+import { safeUrl } from '../utils';
 
 const route = useRoute();
 const router = useRouter();

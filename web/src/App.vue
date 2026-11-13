@@ -81,7 +81,7 @@
           <i class="fa-solid fa-plus"></i>
           <span v-t="'nav.add_provider'"></span>
         </button>
-        <a v-if="route.name === 'about'" href="https://github.com/TanMusong/vault-flow" target="_blank" class="btn btn-primary">
+        <a v-if="route.name === 'about'" href="https://github.com/TanMusong/vault-flow" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
           <i class="fa-brands fa-github"></i>
           <span v-t="'page.source_code'"></span>
         </a>
