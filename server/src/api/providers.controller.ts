@@ -82,6 +82,19 @@ export class ProvidersController {
   }
 
   /**
+   * Install a provider from a local zip upload.
+   */
+  @Post('install')
+  @UseInterceptors(FileInterceptor('file'))
+  async installFromUpload(@UploadedFile() file: { originalname: string; buffer: Buffer }) {
+    if (!file) throw new BadRequestException('No file uploaded');
+    if (!file.originalname.endsWith('.zip')) throw new BadRequestException('File must be a .zip');
+    await this.installFromZipBuffer(file.buffer);
+    this.store.addSystemLog('info', 'Provider installed from zip upload');
+    return { success: true };
+  }
+
+  /**
    * Install a provider from built-in registry.
    * Fetches version info and downloads zip via server.
    */
@@ -274,35 +287,7 @@ export class ProvidersController {
         throw new BadRequestException(`Provider id mismatch: ${manifest.id} vs ${id}`);
       }
 
-      // Atomic replace: stage new version, then swap
-      const backupDir = providerDir + '.bak';
-      if (fs.existsSync(backupDir)) {
-        fs.rmSync(backupDir, { recursive: true, force: true });
-      }
-      if (fs.existsSync(providerDir)) {
-        fs.renameSync(providerDir, backupDir);
-      }
-      try {
-        fs.cpSync(sourceDir, providerDir, { recursive: true });
-        // Install provider-api dependency
-        await this.installProviderApi(providerDir);
-        // Load provider
-        await this.registry.reloadProvider(id);
-        // Success — remove backup
-        if (fs.existsSync(backupDir)) {
-          fs.rmSync(backupDir, { recursive: true, force: true });
-        }
-      } catch (err) {
-        // Rollback: restore old provider
-        if (fs.existsSync(providerDir)) {
-          fs.rmSync(providerDir, { recursive: true, force: true });
-        }
-        if (fs.existsSync(backupDir)) {
-          fs.renameSync(backupDir, providerDir);
-        }
-        throw err;
-      }
-
+      await this.installExtractedProvider(id, sourceDir);
       this.logger.log(`Provider ${id} installed/updated successfully`);
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
@@ -311,6 +296,71 @@ export class ProvidersController {
       try {
         if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true });
       } catch (_e) { /* ignore */ }
+    }
+  }
+
+  private async installExtractedProvider(id: string, sourceDir: string): Promise<void> {
+    const providerDir = path.join(config.providerDir, id);
+    const backupDir = providerDir + '.bak';
+    if (fs.existsSync(backupDir)) {
+      fs.rmSync(backupDir, { recursive: true, force: true });
+    }
+    if (fs.existsSync(providerDir)) {
+      fs.renameSync(providerDir, backupDir);
+    }
+    try {
+      fs.cpSync(sourceDir, providerDir, { recursive: true });
+      await this.installProviderApi(providerDir);
+      await this.registry.reloadProvider(id);
+      if (fs.existsSync(backupDir)) {
+        fs.rmSync(backupDir, { recursive: true, force: true });
+      }
+    } catch (err) {
+      if (fs.existsSync(providerDir)) {
+        fs.rmSync(providerDir, { recursive: true, force: true });
+      }
+      if (fs.existsSync(backupDir)) {
+        fs.renameSync(backupDir, providerDir);
+      }
+      throw err;
+    }
+  }
+
+  private async installFromZipBuffer(buffer: Buffer): Promise<void> {
+    const tmpDir = path.join(os.tmpdir(), `vault-flow-upload-${Date.now()}`);
+    try {
+      fs.mkdirSync(tmpDir, { recursive: true });
+      const zipPath = path.join(tmpDir, 'provider.zip');
+      fs.writeFileSync(zipPath, buffer);
+
+      await extract(zipPath, { dir: tmpDir });
+
+      // Find provider directory in extracted contents
+      const extractedItems = fs.readdirSync(tmpDir).filter(f => f !== 'provider.zip');
+      let sourceDir = tmpDir;
+      if (extractedItems.length === 1) {
+        const singleItem = path.join(tmpDir, extractedItems[0]);
+        if (fs.statSync(singleItem).isDirectory()) {
+          sourceDir = singleItem;
+        }
+      }
+
+      // Validate manifest
+      const manifestPath = path.join(sourceDir, 'manifest.json');
+      if (!fs.existsSync(manifestPath)) {
+        throw new BadRequestException('manifest.json not found in zip');
+      }
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+      if (!manifest.id || !manifest.name || !manifest.icon) {
+        throw new BadRequestException('manifest.json missing required fields');
+      }
+
+      await this.installExtractedProvider(manifest.id, sourceDir);
+      this.logger.log(`Provider ${manifest.id} installed from zip upload`);
+    } finally {
+      try {
+        if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch { /* ignore */ }
     }
   }
 
