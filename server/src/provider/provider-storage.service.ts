@@ -71,3 +71,6 @@ export class ProviderStorageService {
     this.clear(providerId);
   }
 }
+
+/** Shared instance for non-DI callers (runner.ts). */
+export const providerStorage = new ProviderStorageService();

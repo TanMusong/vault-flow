@@ -7,11 +7,9 @@ import { getLocale } from '../config/manager';
 import { events } from '../events';
 
 const APP_VERSION = require('../../package.json').version;
-import { ProviderStorageService } from '../provider/provider-storage.service';
+import { providerStorage } from '../provider/provider-storage.service';
 import fs from 'fs';
 import path from 'path';
-
-const providerStorage = new ProviderStorageService();
 const runningTasks = new Set<string>();
 
 function isRunning(taskId: string): boolean { return runningTasks.has(taskId); }
