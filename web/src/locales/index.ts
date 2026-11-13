@@ -461,14 +461,16 @@ import { ref } from 'vue';
 
 const messages: Record<string, Record<string, string>> = { 'en-US': enUS, 'zh-CN': zhCN, 'zh-TW': zhTW };
 
-export const currentLocale = ref(localStorage.getItem('locale') || 'zh-CN');
+const VALID_LOCALES = new Set(Object.keys(messages));
+
+export const currentLocale = ref(VALID_LOCALES.has(localStorage.getItem('locale') || '') ? localStorage.getItem('locale')! : 'zh-CN');
 
 export function t(key: string, params?: Record<string, string>): string {
-  const msgs = messages[currentLocale.value] || messages.en;
+  const msgs = messages[currentLocale.value] || messages['en-US'];
   let msg = msgs[key] || key;
   if (params) {
     Object.entries(params).forEach(([k, v]) => {
-      msg = msg.replace(new RegExp(`\\{${k}\\}`, 'g'), v);
+      msg = msg.replace(new RegExp(`\\{${k}\\}`, 'g'), () => v);
     });
   }
   return msg;
