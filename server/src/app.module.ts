@@ -8,6 +8,7 @@ import { SchedulerModule } from './scheduler/scheduler.module';
 import { ApiModule } from './api/api.module';
 import { StoreService } from './database/store.service';
 import { SchedulerService } from './scheduler/scheduler.service';
+import { ContextManagerService } from './browser/context-manager.service';
 import * as duck from './db/duck';
 
 @Module({
@@ -25,6 +26,7 @@ export class AppModule implements OnModuleInit, OnApplicationShutdown {
   constructor(
     private readonly store: StoreService,
     private readonly scheduler: SchedulerService,
+    private readonly contextManager: ContextManagerService,
   ) {}
 
   async onModuleInit() {
@@ -44,6 +46,8 @@ export class AppModule implements OnModuleInit, OnApplicationShutdown {
   }
 
   async onApplicationShutdown(): Promise<void> {
+    // Persist browser login state and close the Playwright browser.
+    await this.contextManager.shutdownBrowser().catch(() => {});
     // Flush queued writes and close the DuckDB connection.
     await duck.drain().catch(() => {});
     duck.close();

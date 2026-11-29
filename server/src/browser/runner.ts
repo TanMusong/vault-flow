@@ -1,4 +1,5 @@
 import { getSite } from './registry';
+import { getBrowserContext, removeBrowserContext, saveBrowserStates } from './context-manager';
 import * as store from '../db/store';
 import type { TaskResult } from '../types';
 import type { ProviderContext, TaskConfig, DownloadData, DownloadFile } from '@vault-flow/provider-api';
@@ -15,13 +16,15 @@ const runningTasks = new Set<string>();
 function isRunning(taskId: string): boolean { return runningTasks.has(taskId); }
 function getRunningCount(): number { return runningTasks.size; }
 
-function createProviderContext(taskId: string, cfg: TaskConfig): ProviderContext {
+function createProviderContext(taskId: string, cfg: TaskConfig, site: string): ProviderContext {
 	return {
 		taskId,
 		config: cfg,
 		downloadDir: config.downloadDir,
 		locale: getLocale(),
 		version: APP_VERSION,
+		// Key is prefixed with the site so different providers can never share a context.
+		getBrowserContext: (key: string) => getBrowserContext(`${site}/${key}`),
 		storage: {
 			get: <T = unknown>(key: string) => providerStorage.get<T>(taskId, key),
 			set: <T = unknown>(key: string, value: T) => providerStorage.set<T>(taskId, key, value),
@@ -80,7 +83,7 @@ async function runTask(taskId: string): Promise<TaskResult> {
 		events.emitTaskStarted(taskId, task.name);
 
 		try {
-			const ctx = createProviderContext(taskId, task.config);
+			const ctx = createProviderContext(taskId, task.config, task.site);
 			const result = await site.executeTask(ctx);
 
 			await store.setTaskRunState(taskId, { last_state: result.state, nextRun: new Date(Date.now() + (task.interval || 1800) * 1000).toISOString(), run_state: 0 });
@@ -98,6 +101,8 @@ async function runTask(taskId: string): Promise<TaskResult> {
 			throw err;
 		}
 	} finally {
+		// Persist any browser login state touched by the task before releasing the slot.
+		await saveBrowserStates().catch(() => { });
 		runningTasks.delete(taskId);
 	}
 }
@@ -108,7 +113,7 @@ async function addTask(siteId: string, config: TaskConfig, taskId: string): Prom
 	const site = registered.provider;
 	if (!site) throw new Error(`Site "${siteId}" not installed`);
 
-	const ctx = createProviderContext(taskId, config);
+	const ctx = createProviderContext(taskId, config, siteId);
 	const result = await site.addTask(ctx);
 
 	if (!result.success) {
@@ -125,12 +130,14 @@ async function deleteTask(taskId: string): Promise<void> {
 	const registered = getSite(task.site);
 	const site = registered?.provider;
 	if (site) {
-		const ctx = createProviderContext(taskId, task.config);
+		const ctx = createProviderContext(taskId, task.config, task.site);
 		const result = await site.deleteTask(ctx, taskId);
 		if (!result.success) {
 			throw new Error(result.message);
 		}
 	}
+	// Task is going away: drop its persisted browser state (context keyed by taskId).
+	await removeBrowserContext(`${task.site}/${taskId}`).catch(() => { });
 }
 
 async function updateTaskConfig(taskId: string, newConfig?: Record<string, unknown>): Promise<void> {
@@ -141,7 +148,7 @@ async function updateTaskConfig(taskId: string, newConfig?: Record<string, unkno
 	const site = registered.provider;
 	if (!site) throw new Error(`Site "${task.site}" not installed`);
 
-	const ctx = createProviderContext(taskId, newConfig ?? task.config);
+	const ctx = createProviderContext(taskId, newConfig ?? task.config, task.site);
 	await site.onTaskConfigUpdate(ctx, taskId);
 }
 
