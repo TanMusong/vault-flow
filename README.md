@@ -82,10 +82,10 @@ Open `http://localhost:5000`.
 | `WEB_HOST` | Web UI bind address | 0.0.0.0 |
 | `WEB_PORT` | Web UI port (also used as server port when `SERVE_STATIC=true`) | 5000 |
 | `SERVE_STATIC` | Serve web UI from server (production/Docker mode) | false |
-| `CHROME_PATH` | Chrome/Chromium binary path | Required |
+| `CHROME_PATH` | Chrome/Chromium binary path used by Playwright | empty (run `npx playwright install chromium` once, or set a Chrome/Chromium path) |
 | `DOWNLOAD_DIR` | Where downloaded files are saved | `~/vault-flow/downloads` |
-| `DATA_DIR` | Data directory (database, provider storage) | `~/vault-flow/database` |
-| `PROVIDER_DIR` | Where providers are installed | `~/vault-flow/provider` |
+| `DATA_DIR` | Data directory (database, provider storage, browser state) | `~/vault-flow/data` |
+| `PROVIDER_DIR` | Where providers are installed | `~/vault-flow/providers` |
 | `MAX_RUNNING_TASKS` | Concurrent task limit | 2 |
 
 ---
@@ -96,9 +96,9 @@ Open `http://localhost:5000`.
 vault-flow/
 ├── server/        NestJS backend
 │   ├── api/       REST endpoints
-│   ├── browser/   Provider registry & task runner
-│   ├── scheduler/ Cron-based task scheduler
-│   └── database/  SQLite (WAL mode)
+│   ├── browser/   Provider registry, task runner & Playwright BrowserContext manager
+│   ├── scheduler/ Interval-based task scheduler
+│   └── database/  DuckDB
 ├── web/           Vue 3 + Vite frontend
 ├── providers/     Built-in provider configs
 └── docker-compose.yml
@@ -117,7 +117,11 @@ Each provider package contains:
 - `manifest.json` — name, icon, version URL, config schema
 - `dist/index.js` — compiled provider implementation
 
-Built-in providers (Douyin, X, Instagram) can be installed from the Web UI with one click. Custom providers can be developed and installed manually.
+Built-in providers (Douyin, X, Instagram, Bluesky) can be installed from the Web UI with one click. Custom providers can be developed and installed manually.
+
+Providers never launch their own browsers: the core owns a single Playwright
+browser and hands each provider an isolated, persistent `BrowserContext`
+(cookies are kept across runs to maintain login state).
 
 See [`vault-flow-provider-api`](https://github.com/TanMusong/vault-flow-provider-api) for the full API reference.
 

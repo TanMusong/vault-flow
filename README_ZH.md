@@ -82,10 +82,10 @@ docker compose up -d
 | `WEB_HOST` | Web UI 绑定地址 | 0.0.0.0 |
 | `WEB_PORT` | Web UI 端口（`SERVE_STATIC=true` 时同时作为服务端口） | 5000 |
 | `SERVE_STATIC` | 由服务端托管前端页面（生产/Docker 模式） | false |
-| `CHROME_PATH` | Chrome/Chromium 可执行文件路径 | 必填 |
+| `CHROME_PATH` | Playwright 使用的 Chrome/Chromium 可执行文件路径 | 空（可执行一次 `npx playwright install chromium`，或指定本机 Chrome/Chromium 路径） |
 | `DOWNLOAD_DIR` | 下载文件存储目录 | `~/vault-flow/downloads` |
-| `DATA_DIR` | 数据目录（数据库、Provider 存储文件） | `~/vault-flow/database` |
-| `PROVIDER_DIR` | Provider 安装目录 | `~/vault-flow/provider` |
+| `DATA_DIR` | 数据目录（数据库、Provider 存储、浏览器状态） | `~/vault-flow/data` |
+| `PROVIDER_DIR` | Provider 安装目录 | `~/vault-flow/providers` |
 | `MAX_RUNNING_TASKS` | 最大并发任务数 | 2 |
 
 ---
@@ -96,9 +96,9 @@ docker compose up -d
 vault-flow/
 ├── server/        NestJS 后端
 │   ├── api/       REST 接口
-│   ├── browser/   Provider 注册与任务执行
-│   ├── scheduler/ 基于 Cron 的任务调度
-│   └── database/  SQLite（WAL 模式）
+│   ├── browser/   Provider 注册、任务执行与 Playwright BrowserContext 管理
+│   ├── scheduler/ 基于间隔的任务调度
+│   └── database/  DuckDB
 ├── web/           Vue 3 + Vite 前端
 ├── providers/     内置 Provider 配置
 └── docker-compose.yml
@@ -117,7 +117,10 @@ Provider 是独立的 npm 包，实现 `@vault-flow/provider-api` 的 `VaultProv
 - `manifest.json`——名称、图标、版本地址、配置 Schema
 - `dist/index.js`——编译后的 Provider 实现
 
-内置 Provider（抖音、X、Instagram）可通过 Web UI 一键安装。也可手动开发和安装自定义 Provider。
+内置 Provider（抖音、X、Instagram、Bluesky）可通过 Web UI 一键安装。也可手动开发和安装自定义 Provider。
+
+Provider 不会自行启动浏览器：核心程序维护唯一一个 Playwright 浏览器，为每个
+Provider 提供隔离且持久化的 `BrowserContext`（Cookie 跨运行保留以维持登录态）。
 
 完整的 API 参考请查看 [`vault-flow-provider-api`](https://github.com/TanMusong/vault-flow-provider-api)。
 
