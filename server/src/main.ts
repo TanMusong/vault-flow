@@ -6,6 +6,12 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import type { Request, Response, NextFunction } from 'express';
 import { AppModule } from './app.module';
+import { beginStep, completeStep, markReady, markError, isReady, getInitStatus } from './init-status';
+import { init as initStore, getTasks, fixStaleDownloading, resetStaleRunStates } from './db/store';
+import { init as initRegistry } from './browser/registry';
+import { startAll as startScheduler } from './scheduler/scheduler';
+import { VersionCheckService } from './provider/version-check.service';
+import { CoreVersionCheckService } from './provider/core-version-check.service';
 
 const SERVER_PORT = parseInt(process.env.SERVER_PORT || '', 10) || 3000;
 const WEB_PORT = parseInt(process.env.WEB_PORT || '', 10) || 5000;
@@ -49,6 +55,20 @@ function authMiddleware(req: Request, res: Response, next: NextFunction): void {
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   app.enableShutdownHooks();
+  const expressApp = app.getHttpAdapter().getInstance();
+
+  // Boot status endpoint — registered before the gate so it works from the very
+  // first moment the web UI loads, even while the API is still initializing.
+  expressApp.get('/api/bootstrap/status', (_req: Request, res: Response) => {
+    res.json(getInitStatus());
+  });
+
+  // Hold all other API traffic until initialization has finished.
+  expressApp.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    if (isReady()) return next();
+    res.status(503).json({ message: 'initializing' });
+  });
+
   // Restrict CORS: same-origin (SERVE_STATIC / Vite proxy) needs none; allow only localhost origins.
   app.enableCors({
     origin: [
@@ -74,12 +94,49 @@ async function bootstrap() {
     });
   }
 
+  // Bring the web UI up first; heavy initialization runs below in the background
+  // and its progress is reported via /api/bootstrap/status.
   await app.listen(PORT, HOST);
   console.log(`Server running at http://${HOST}:${PORT}`);
 
-  // Check provider versions after server starts
-  const versionCheck = app.get(require('./provider/version-check.service').VersionCheckService);
-  versionCheck.checkAllProviders();
+  void runStartupSequence(app);
+}
+
+/**
+ * Startup sequence that used to block `listen()` via onModuleInit hooks.
+ * Each step is surfaced to the boot screen in the web UI.
+ */
+async function runStartupSequence(app: NestExpressApplication): Promise<void> {
+  try {
+    beginStep('database');
+    await initStore();
+    const tasks = await getTasks();
+    for (const t of tasks) {
+      const fixed = await fixStaleDownloading(t.id);
+      if (fixed > 0) console.log(`[startup] Fixed ${fixed} stale downloading record(s) for task "${t.name}"`);
+    }
+    const staleCount = await resetStaleRunStates();
+    if (staleCount > 0) console.log(`[startup] Reset ${staleCount} task(s) stuck in running state`);
+    completeStep('database');
+
+    beginStep('providers');
+    initRegistry();
+    completeStep('providers');
+
+    beginStep('scheduler');
+    await startScheduler();
+    completeStep('scheduler');
+
+    markReady();
+    console.log('[startup] Initialization complete');
+
+    // Post-ready housekeeping — never blocks or fails startup.
+    app.get(VersionCheckService).checkAllProviders();
+    void app.get(CoreVersionCheckService).check().catch(() => {});
+  } catch (err) {
+    markError((err as Error).message);
+    console.error('[startup] Initialization failed:', err);
+  }
 }
 
 bootstrap();

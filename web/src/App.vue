@@ -1,5 +1,6 @@
 <template>
-  <div class="layout">
+  <BootstrapScreen v-if="!bootstrapReady" :status="bootstrapStatus" />
+  <div v-else class="layout">
     <aside class="sidebar" :class="{ expanded: sidebarExpanded, animate: sidebarAnimate }">
       <div class="sidebar-logo" @click="toggleSidebar">
         <img src="/icon.png" class="sidebar-logo-icon" alt="Vault Flow">
@@ -123,6 +124,8 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { t, setLocale, getLocale } from './locales/index';
 import CreateTaskModal from './components/CreateTaskModal.vue';
+import BootstrapScreen from './components/BootstrapScreen.vue';
+import type { BootstrapStatus } from './utils';
 
 const route = useRoute();
 const router = useRouter();
@@ -248,23 +251,28 @@ function toggleSidebar() {
 let eventSource: EventSource | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let nowTimer: ReturnType<typeof setInterval>;
+let bootstrapTimer: ReturnType<typeof setTimeout> | null = null;
 
-function onResize() {
-  if (!isWideScreen()) {
-    sidebarExpanded.value = false;
-  } else {
-    sidebarExpanded.value = localStorage.getItem('sidebar_expanded') === 'true';
-  }
+const bootstrapStatus = ref<BootstrapStatus | null>(null);
+const bootstrapReady = ref(false);
+
+async function pollBootstrapStatus() {
+  try {
+    const res = await fetch('/api/bootstrap/status');
+    if (res.ok) {
+      const data = await res.json() as BootstrapStatus;
+      bootstrapStatus.value = data;
+      if (data.ready) {
+        bootstrapReady.value = true;
+        startApp();
+        return;
+      }
+    }
+  } catch { /* server not accepting connections yet */ }
+  bootstrapTimer = setTimeout(pollBootstrapStatus, 700);
 }
 
-onMounted(async () => {
-  if (isWideScreen()) {
-    sidebarExpanded.value = localStorage.getItem('sidebar_expanded') === 'true';
-  } else {
-    sidebarExpanded.value = false;
-  }
-  window.addEventListener('resize', onResize);
-  document.addEventListener('click', () => { showLangMenu.value = false; });
+function startApp() {
   // Initial fetch
   fetch('/api/locale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale: currentLocale.value }) });
   fetchSidebarStats();
@@ -286,11 +294,32 @@ onMounted(async () => {
   nowTimer = setInterval(() => { now.value = Date.now(); }, 1000);
   // SSE connection
   connectSSE();
+}
+
+function onResize() {
+  if (!isWideScreen()) {
+    sidebarExpanded.value = false;
+  } else {
+    sidebarExpanded.value = localStorage.getItem('sidebar_expanded') === 'true';
+  }
+}
+
+onMounted(async () => {
+  if (isWideScreen()) {
+    sidebarExpanded.value = localStorage.getItem('sidebar_expanded') === 'true';
+  } else {
+    sidebarExpanded.value = false;
+  }
+  window.addEventListener('resize', onResize);
+  document.addEventListener('click', () => { showLangMenu.value = false; });
+  // Wait for server initialization to finish before loading the app
+  pollBootstrapStatus();
 });
 onUnmounted(() => {
   clearInterval(nowTimer);
   eventSource?.close();
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  if (bootstrapTimer) { clearTimeout(bootstrapTimer); bootstrapTimer = null; }
   window.removeEventListener('resize', onResize);
 });
 

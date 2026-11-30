@@ -1,9 +1,8 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
-import { init as initRegistry, getAllSites, getSite, removeProvider, getProviderIconPath, loadProvider } from './registry';
+import { Injectable } from '@nestjs/common';
+import { getAllSites, getSite, removeProvider, getProviderIconPath, loadProvider } from './registry';
 
 @Injectable()
-export class RegistryService implements OnModuleInit {
-  onModuleInit() { initRegistry(); }
+export class RegistryService {
   getAllSites = getAllSites;
   getSite = getSite;
   removeProvider = removeProvider;

@@ -148,7 +148,12 @@ const enUS: Record<string, string> = {
   "provider.confirm_install": "Install Provider",
   "provider.confirm_install_msg": "Install \"{name}\"?",
   "provider.not_installed": "Not Installed",
-  "provider.no_version_url": "No version URL configured for this provider"
+  "provider.no_version_url": "No version URL configured for this provider",
+  "init.starting": "Waiting for the service to start",
+  "init.database": "Initializing database",
+  "init.providers": "Loading providers",
+  "init.scheduler": "Starting task scheduler",
+  "init.error": "Initialization failed"
 };
 
 const zhCN: Record<string, string> = {
@@ -301,7 +306,12 @@ const zhCN: Record<string, string> = {
   "provider.confirm_install": "安装数据源",
   "provider.confirm_install_msg": "确定要安装「{name}」吗？",
   "provider.not_installed": "未安装",
-  "provider.no_version_url": "该数据源未配置版本更新地址"
+  "provider.no_version_url": "该数据源未配置版本更新地址",
+  "init.starting": "正在等待服务启动",
+  "init.database": "正在初始化数据库",
+  "init.providers": "正在加载数据源",
+  "init.scheduler": "正在启动任务调度",
+  "init.error": "初始化失败"
 };
 
 const zhTW: Record<string, string> = {
@@ -454,7 +464,12 @@ const zhTW: Record<string, string> = {
   "provider.confirm_install": "安裝數據源",
   "provider.confirm_install_msg": "確定要安裝「{name}」嗎？",
   "provider.not_installed": "未安裝",
-  "provider.no_version_url": "該數據源未配置版本更新地址"
+  "provider.no_version_url": "該數據源未配置版本更新地址",
+  "init.starting": "正在等待服務啟動",
+  "init.database": "正在初始化資料庫",
+  "init.providers": "正在載入資料來源",
+  "init.scheduler": "正在啟動任務排程",
+  "init.error": "初始化失敗"
 };
 
 import { ref } from 'vue';

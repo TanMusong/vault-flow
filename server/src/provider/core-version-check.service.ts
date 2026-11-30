@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import fs from 'fs';
 import path from 'path';
@@ -52,15 +52,10 @@ async function fetchLatestTag(): Promise<string | null> {
 }
 
 @Injectable()
-export class CoreVersionCheckService implements OnModuleInit {
+export class CoreVersionCheckService {
   private readonly logger = new Logger(CoreVersionCheckService.name);
   private latest: string | null = null;
   private checkedAt = 0;
-
-  async onModuleInit() {
-    this.logger.log('Running initial core version check on startup...');
-    await this.check();
-  }
 
   @Cron(CronExpression.EVERY_12_HOURS)
   async handleCron() {

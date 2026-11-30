@@ -13,3 +13,11 @@ export function safeUrl(url: unknown): string {
   }
   return '#';
 }
+
+/** Shape of GET /api/bootstrap/status — server startup progress. */
+export interface BootstrapStatus {
+  ready: boolean;
+  current: string | null;
+  steps: { id: string; done: boolean }[];
+  error: string | null;
+}
