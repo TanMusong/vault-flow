@@ -1,5 +1,6 @@
 import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import type { DuckDBValue } from '@duckdb/node-api';
+import { AsyncLocalStorage } from 'node:async_hooks';
 
 let instance: DuckDBInstance | null = null;
 let conn: DuckDBConnection | null = null;
@@ -66,19 +67,23 @@ export function close(): void {
 
 /** Run a statement (or a `;`-separated batch) and discard any result. */
 export async function exec(sql: string): Promise<void> {
-	await getConnection().run(sql);
+	await enqueue(() => getConnection().run(sql));
 }
 
 /** Run a statement and report how many rows it changed. */
 export async function run(sql: string, params: SqlParam[] = []): Promise<number> {
-	const reader = await getConnection().runAndReadAll(sql, normalizeParams(params));
-	return reader.rowsChanged;
+	return enqueue(async () => {
+		const reader = await getConnection().runAndReadAll(sql, normalizeParams(params));
+		return reader.rowsChanged;
+	});
 }
 
 /** Run a query and return every row as a plain object. */
 export async function all<T = SqlRow>(sql: string, params: SqlParam[] = []): Promise<T[]> {
-	const reader = await getConnection().runAndReadAll(sql, normalizeParams(params));
-	return reader.getRowObjects().map(normalizeRow) as T[];
+	return enqueue(async () => {
+		const reader = await getConnection().runAndReadAll(sql, normalizeParams(params));
+		return reader.getRowObjects().map(normalizeRow) as T[];
+	});
 }
 
 /** Run a query and return the first row, or undefined. */
@@ -96,19 +101,27 @@ export async function count(sql: string, params: SqlParam[] = []): Promise<numbe
 }
 
 /**
- * Serialize writes. DuckDB's node binding accepts concurrent calls on one
- * connection, but store operations do read-modify-write (stats counters),
- * so writes must not interleave.
+ * Serialize every statement. DuckDB's node binding rejects a statement started
+ * while another is still executing ("Failed to execute prepared statement"), so
+ * reads go through the same queue as writes. `inWrite` lets operations running
+ * inside `write()`'s serialized section (which perform their own reads) execute
+ * directly instead of dead-locking on the queue.
  */
+const inWrite = new AsyncLocalStorage<boolean>();
 let writeChain: Promise<unknown> = Promise.resolve();
 
-export function write<T>(fn: () => Promise<T>): Promise<T> {
+function enqueue<T>(fn: () => Promise<T>): Promise<T> {
+	if (inWrite.getStore()) return fn();
 	const result = writeChain.then(fn, fn);
 	writeChain = result.then(
 		() => undefined,
 		() => undefined,
 	);
 	return result;
+}
+
+export function write<T>(fn: () => Promise<T>): Promise<T> {
+	return enqueue(() => inWrite.run(true, fn));
 }
 
 export async function drain(): Promise<void> {
