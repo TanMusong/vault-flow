@@ -43,7 +43,10 @@ async function ensureBrowser(): Promise<Browser> {
 	launchPromise = (async () => {
 		const instance = await chromium.launch({
 			headless: true,
-			executablePath: config.chromePath || undefined,
+			// Playwright's bundled full Chromium (new headless). The headless-shell
+			// distribution is intentionally not installed (see Dockerfile / desktop
+			// environment download): sites behave better against real Chrome.
+			channel: 'chromium',
 			args: ['--no-sandbox', '--disable-setuid-sandbox'],
 		});
 		instance.on('disconnected', () => {

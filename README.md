@@ -82,7 +82,6 @@ Open `http://localhost:5000`.
 | `WEB_HOST` | Web UI bind address | 0.0.0.0 |
 | `WEB_PORT` | Web UI port (also used as server port when `SERVE_STATIC=true`) | 5000 |
 | `SERVE_STATIC` | Serve web UI from server (production/Docker mode) | false |
-| `CHROME_PATH` | Chrome/Chromium binary path used by Playwright | empty (run `npx playwright install chromium` once, or set a Chrome/Chromium path) |
 | `DOWNLOAD_DIR` | Where downloaded files are saved | `~/vault-flow/downloads` |
 | `DATA_DIR` | Data directory (database, provider storage, browser state) | `~/vault-flow/data` |
 | `PROVIDER_DIR` | Where providers are installed | `~/vault-flow/providers` |
@@ -139,7 +138,7 @@ See [`vault-flow-provider-api`](https://github.com/TanMusong/vault-flow-provider
 ## Requirements
 
 - Node.js 22+
-- Chrome or Chromium (via `CHROME_PATH`)
+- Playwright Chromium (run `npx playwright install chromium --no-shell` once for development; Docker build and the desktop app handle this automatically)
 - Docker (optional)
 
 ---

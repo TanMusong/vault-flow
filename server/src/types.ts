@@ -123,5 +123,4 @@ export interface GlobalConfig {
   dbPath: string;
   maxConcurrent: number;
   maxRunningTasks: number;
-  chromePath: string;
 }

@@ -82,7 +82,6 @@ docker compose up -d
 | `WEB_HOST` | Web UI 绑定地址 | 0.0.0.0 |
 | `WEB_PORT` | Web UI 端口（`SERVE_STATIC=true` 时同时作为服务端口） | 5000 |
 | `SERVE_STATIC` | 由服务端托管前端页面（生产/Docker 模式） | false |
-| `CHROME_PATH` | Playwright 使用的 Chrome/Chromium 可执行文件路径 | 空（可执行一次 `npx playwright install chromium`，或指定本机 Chrome/Chromium 路径） |
 | `DOWNLOAD_DIR` | 下载文件存储目录 | `~/vault-flow/downloads` |
 | `DATA_DIR` | 数据目录（数据库、Provider 存储、浏览器状态） | `~/vault-flow/data` |
 | `PROVIDER_DIR` | Provider 安装目录 | `~/vault-flow/providers` |
@@ -138,7 +137,7 @@ Provider 提供隔离且持久化的 `BrowserContext`（Cookie 跨运行保留�
 ## 环境要求
 
 - Node.js 22+
-- Chrome 或 Chromium（通过 `CHROME_PATH` 指定）
+- Playwright Chromium（开发环境执行一次 `npx playwright install chromium --no-shell`；Docker 构建期与桌面端首次运行时自动处理）
 - Docker（可选）
 
 ---

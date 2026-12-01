@@ -14,7 +14,6 @@ interface Config {
 	readonly databaseDir: string;
 	readonly providerDir: string;
 	readonly maxRunningTasks: number;
-	readonly chromePath: string;
 }
 
 const config: Config = {
@@ -22,8 +21,7 @@ const config: Config = {
 	get downloadDir(): string { return process.env.DOWNLOAD_DIR || path.join(HOME, 'vault-flow', 'downloads'); },
 	get databaseDir(): string { return process.env.DATA_DIR || path.join(HOME, 'vault-flow', 'data'); },
 	get providerDir(): string { return process.env.PROVIDER_DIR || path.join(HOME, 'vault-flow', 'providers'); },
-	get maxRunningTasks(): number { return parseInt(process.env.MAX_RUNNING_TASKS || '', 10) || 2; },
-	get chromePath(): string { return process.env.CHROME_PATH || ''; }
+	get maxRunningTasks(): number { return parseInt(process.env.MAX_RUNNING_TASKS || '', 10) || 2; }
 };
 
 interface GlobalConfig {
@@ -32,11 +30,10 @@ interface GlobalConfig {
 	dbPath: string;
 	providerPath: string;
 	maxRunningTasks: number;
-	chromePath: string;
 }
 
 function getGlobal(): GlobalConfig {
-	return { port: config.port, downloadDir: config.downloadDir, dbPath: config.databaseDir, providerPath: config.providerDir,  maxRunningTasks: config.maxRunningTasks, chromePath: config.chromePath };
+	return { port: config.port, downloadDir: config.downloadDir, dbPath: config.databaseDir, providerPath: config.providerDir, maxRunningTasks: config.maxRunningTasks };
 }
 
 export { config, getGlobal, GlobalConfig, getLocale, setLocale };
