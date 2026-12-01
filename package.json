@@ -3,19 +3,19 @@
   "version": "1.0.6",
   "private": true,
   "description": "An automation pipeline that converts social media bookmarks into download tasks, automatically fetches content, and organizes it into a structured local archive.",
-  "workspaces": [
-    "server",
-    "web",
-    "desktop"
-  ],
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=22.12.0",
+    "pnpm": ">=10"
+  },
   "scripts": {
-    "dev": "concurrently -k -p \"[{name}]\" -n \"SERVER,WEB\" -c \"cyan.bold,magenta.bold\" \"npm run dev -w server\" \"npm run dev -w web\"",
-    "dev:server": "npm run dev -w server",
-    "dev:web": "npm run dev -w web",
-    "dev:desktop": "npm run build && npm run start -w @vault-flow/desktop",
-    "build": "npm run build --workspaces",
-    "start:server": "npm run start -w server",
-    "package:desktop": "npm run build && npm run package:win -w @vault-flow/desktop"
+    "dev": "concurrently -k -p \"[{name}]\" -n \"SERVER,WEB\" -c \"cyan.bold,magenta.bold\" \"pnpm --filter @vault-flow/server dev\" \"pnpm --filter @vault-flow/web dev\"",
+    "dev:server": "pnpm --filter @vault-flow/server dev",
+    "dev:web": "pnpm --filter @vault-flow/web dev",
+    "dev:desktop": "pnpm build && pnpm --filter @vault-flow/desktop start",
+    "build": "pnpm -r build",
+    "start:server": "pnpm --filter @vault-flow/server start",
+    "package:desktop": "pnpm build && pnpm --filter @vault-flow/desktop package:win"
   },
   "repository": {
     "type": "git",

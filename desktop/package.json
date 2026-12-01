@@ -8,15 +8,16 @@
   "scripts": {
     "build": "tsc",
     "start": "electron .",
-    "copy:ui": "node scripts/copy-ui.mjs",
-    "package:win": "npm run copy:ui && electron-builder --win zip --publish never"
+    "postinstall": "node scripts/ensure-electron.mjs",
+    "package:win": "node scripts/copy-ui.mjs && electron-builder --win zip --publish never"
   },
   "dependencies": {
-    "@vault-flow/server": "*"
+    "@vault-flow/server": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
     "electron": "45.5.0",
-    "electron-builder": "^26.0.0"
+    "electron-builder": "^26.0.0",
+    "typescript": "^6.0.3"
   }
 }
