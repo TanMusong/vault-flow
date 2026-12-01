@@ -37,11 +37,16 @@ Vault Flow 是一个自托管的自动化平台。它按配置的间隔周期性
 - **下载管理**——状态追踪、重试、文件大小记录
 - **日志查看**——按级别筛选（info/warn/error），实时更新
 - **多语言**——简体中文、繁体中文、英文
-- **Docker 就绪**——单镜像部署，支持卷挂载
+- **桌面端**——Electron 壳（Windows x64 绿色免安装 zip），内嵌服务、系统托盘、随机本地端口 + 令牌门禁
+- **Docker 就绪**——单镜像部署，支持卷挂载，Web 端口可配置
 
 ---
 
 ## 快速开始
+
+### 首次启动设置
+
+首次启动时 Web 界面会要求确认三个目录——**数据**、**数据源**、**下载**（预填推荐值，可修改）。确认保存前应用不会开始运行。后续修改请改配置文件或环境变量（设置界面在规划中）。Docker 用户可通过预置三个环境变量跳过向导。
 
 ### 本地运行
 
@@ -51,6 +56,18 @@ npm run dev        # 同时启动 server (:3000) 和 web UI (:5000)
 ```
 
 打开 `http://localhost:5000`。
+
+### 桌面端（Windows x64）
+
+打包绿色免安装 zip（目标机器无需安装 Node.js）：
+
+```bash
+npm install
+npm run package:desktop
+# → desktop/release/VaultFlow-win-<version>.zip
+```
+
+解压后运行 `Vault Flow.exe`。应用驻留系统托盘（关闭窗口不中断后台任务）。首次运行会引导下载 Chromium 组件。后端监听随机 `127.0.0.1` 端口，仅应用窗口可访问——浏览器直连该端口会被拒绝。macOS 版本在规划中（后续做签名）。
 
 ### 本地编译运行
 
@@ -69,7 +86,11 @@ docker compose build
 docker compose up -d
 ```
 
-打开 `http://localhost:5000`。
+打开 `http://localhost:5000`。修改端口：
+
+```bash
+WEB_PORT=8080 docker compose up -d
+```
 
 ---
 
@@ -82,9 +103,10 @@ docker compose up -d
 | `WEB_HOST` | Web UI 绑定地址 | 0.0.0.0 |
 | `WEB_PORT` | Web UI 端口（`SERVE_STATIC=true` 时同时作为服务端口） | 5000 |
 | `SERVE_STATIC` | 由服务端托管前端页面（生产/Docker 模式） | false |
-| `DOWNLOAD_DIR` | 下载文件存储目录 | `~/vault-flow/downloads` |
-| `DATA_DIR` | 数据目录（数据库、Provider 存储、浏览器状态） | `~/vault-flow/data` |
-| `PROVIDER_DIR` | Provider 安装目录 | `~/vault-flow/providers` |
+| `DOWNLOAD_DIR` | 下载文件存储目录 | 首次启动向导 / 配置文件 |
+| `DATA_DIR` | 数据目录（数据库、Provider 存储、浏览器状态） | 首次启动向导 / 配置文件 |
+| `PROVIDER_DIR` | Provider 安装目录 | 首次启动向导 / 配置文件 |
+| `VAULT_FLOW_CONFIG` | 路径设置配置文件位置 | `~/.vault-flow/config.json` |
 | `MAX_RUNNING_TASKS` | 最大并发任务数 | 2 |
 
 ---

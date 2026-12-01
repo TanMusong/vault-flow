@@ -37,11 +37,20 @@ The core program handles task scheduling, execution orchestration, progress trac
 - **Download management** — status tracking, retry, file size recording
 - **Log viewer** — filtered by level (info/warn/error), real-time updates
 - **Multi-language** — Chinese (Simplified/Traditional) and English
-- **Docker ready** — single image deployment with volume mounts
+- **Desktop app** — Electron shell (Windows x64 portable zip), embedded server, system tray, random local port with token-gated access
+- **Docker ready** — single image deployment with volume mounts and a configurable web port
 
 ---
 
 ## Quick Start
+
+### First-run setup
+
+On first launch the web UI asks you to confirm three directories — **data**,
+**providers** and **downloads** (prefilled with sensible defaults). Nothing
+runs until they are saved. Later changes go through the config file or
+environment variables (a settings UI is planned). Docker users can pre-set
+the three environment variables to skip the wizard entirely.
 
 ### Local
 
@@ -51,6 +60,22 @@ npm run dev        # starts both server (:3000) and web UI (:5000)
 ```
 
 Open `http://localhost:5000`.
+
+### Desktop (Windows x64)
+
+Build a portable zip (no Node.js required on the target machine):
+
+```bash
+npm install
+npm run package:desktop
+# → desktop/release/VaultFlow-win-<version>.zip
+```
+
+Unzip anywhere and run `Vault Flow.exe`. The app lives in the system tray
+(closing the window keeps tasks running). On first run it downloads the
+Chromium component with a guided prompt. The backend listens on a random
+`127.0.0.1` port and only the app window can reach it — opening the port in
+a browser is rejected. macOS builds are planned (code-signing later).
 
 ### Build & Run Locally
 
@@ -69,7 +94,11 @@ docker compose build
 docker compose up -d
 ```
 
-Open `http://localhost:5000`.
+Open `http://localhost:5000`. Set `WEB_PORT` to change the port:
+
+```bash
+WEB_PORT=8080 docker compose up -d
+```
 
 ---
 
@@ -82,9 +111,10 @@ Open `http://localhost:5000`.
 | `WEB_HOST` | Web UI bind address | 0.0.0.0 |
 | `WEB_PORT` | Web UI port (also used as server port when `SERVE_STATIC=true`) | 5000 |
 | `SERVE_STATIC` | Serve web UI from server (production/Docker mode) | false |
-| `DOWNLOAD_DIR` | Where downloaded files are saved | `~/vault-flow/downloads` |
-| `DATA_DIR` | Data directory (database, provider storage, browser state) | `~/vault-flow/data` |
-| `PROVIDER_DIR` | Where providers are installed | `~/vault-flow/providers` |
+| `DOWNLOAD_DIR` | Where downloaded files are saved | first-run wizard / config file |
+| `DATA_DIR` | Data directory (database, provider storage, browser state) | first-run wizard / config file |
+| `PROVIDER_DIR` | Where providers are installed | first-run wizard / config file |
+| `VAULT_FLOW_CONFIG` | Path-setup config file location | `~/.vault-flow/config.json` |
 | `MAX_RUNNING_TASKS` | Concurrent task limit | 2 |
 
 ---
