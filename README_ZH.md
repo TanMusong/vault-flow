@@ -53,9 +53,11 @@ Vault Flow 是一个自托管的自动化平台。它按配置的间隔周期性
 
 ### 本地运行
 
+需要 Node.js 22.12+ 与 [pnpm](https://pnpm.io)（`corepack enable` 或 `npm i -g pnpm`）。
+
 ```bash
-npm install
-npm run dev        # 同时启动 server (:3000) 和 web UI (:5000)
+pnpm install
+pnpm dev        # 同时启动 server (:3000) 和 web UI (:5000)
 ```
 
 打开 `http://localhost:5000`。
@@ -65,8 +67,8 @@ npm run dev        # 同时启动 server (:3000) 和 web UI (:5000)
 打包绿色免安装 zip（目标机器无需安装 Node.js）：
 
 ```bash
-npm install
-npm run package:desktop
+pnpm install
+pnpm package:desktop
 # → desktop/release/VaultFlow-win-<version>.zip
 ```
 
@@ -75,9 +77,9 @@ npm run package:desktop
 ### 本地编译运行
 
 ```bash
-npm install
-npm run build
-npm run start:server
+pnpm install
+pnpm build
+pnpm start:server
 ```
 
 打开 `http://localhost:5000`。
@@ -161,7 +163,7 @@ Provider 提供隔离且持久化的 `BrowserContext`（Cookie 跨运行保留�
 
 ## 环境要求
 
-- Node.js 22+
+- Node.js 22.12+ 与 pnpm 10+
 - Playwright Chromium（开发环境执行一次 `npx playwright install chromium --no-shell`；Docker 构建期与桌面端首次运行时自动处理）
 - Docker（可选）
 

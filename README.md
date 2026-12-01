@@ -62,9 +62,11 @@ variables (a settings UI is planned).
 
 ### Local
 
+Requires Node.js 22.12+ and [pnpm](https://pnpm.io) (`corepack enable`, or `npm i -g pnpm`).
+
 ```bash
-npm install
-npm run dev        # starts both server (:3000) and web UI (:5000)
+pnpm install
+pnpm dev        # starts both server (:3000) and web UI (:5000)
 ```
 
 Open `http://localhost:5000`.
@@ -74,8 +76,8 @@ Open `http://localhost:5000`.
 Build a portable zip (no Node.js required on the target machine):
 
 ```bash
-npm install
-npm run package:desktop
+pnpm install
+pnpm package:desktop
 # → desktop/release/VaultFlow-win-<version>.zip
 ```
 
@@ -90,9 +92,9 @@ planned (code-signing later).
 ### Build & Run Locally
 
 ```bash
-npm install
-npm run build
-npm run start:server
+pnpm install
+pnpm build
+pnpm start:server
 ```
 
 Open `http://localhost:5000`.
@@ -177,7 +179,7 @@ See [`vault-flow-provider-api`](https://github.com/TanMusong/vault-flow-provider
 
 ## Requirements
 
-- Node.js 22+
+- Node.js 22.12+ and pnpm 10+
 - Playwright Chromium (run `npx playwright install chromium --no-shell` once for development; Docker build and the desktop app handle this automatically)
 - Docker (optional)
 
