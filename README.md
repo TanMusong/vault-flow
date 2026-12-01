@@ -46,11 +46,19 @@ The core program handles task scheduling, execution orchestration, progress trac
 
 ### First-run setup
 
-On first launch the web UI asks you to confirm three directories — **data**,
-**providers** and **downloads** (prefilled with sensible defaults). Nothing
-runs until they are saved. Later changes go through the config file or
-environment variables (a settings UI is planned). Docker users can pre-set
-the three environment variables to skip the wizard entirely.
+On first launch the web UI asks you to confirm the paths below before
+anything runs. Later changes go through the config file or environment
+variables (a settings UI is planned).
+
+- **Desktop (portable)** — only the **download directory** is configurable
+  (prefilled with `{app dir}/downloads`). The data and provider directories
+  are fixed next to the executable: `{app dir}/data` and `{app dir}/providers`.
+  The choice is stored in `{app dir}/data/config.json`, so moving the whole
+  folder moves everything with it.
+- **Standalone / Docker** — the **data**, **providers** and **downloads**
+  directories are all asked (prefilled with sensible defaults) and stored in
+  `~/.vault-flow/config.json`. Docker users can pre-set the three environment
+  variables to skip the wizard entirely.
 
 ### Local
 
@@ -72,10 +80,12 @@ npm run package:desktop
 ```
 
 Unzip anywhere and run `Vault Flow.exe`. The app lives in the system tray
-(closing the window keeps tasks running). On first run it downloads the
-Chromium component with a guided prompt. The backend listens on a random
-`127.0.0.1` port and only the app window can reach it — opening the port in
-a browser is rejected. macOS builds are planned (code-signing later).
+(closing the window keeps tasks running) and keeps its data next to the
+executable (`data/`, `providers/`; the download directory is chosen on first
+run). On first run it downloads the Chromium component with a guided prompt.
+The backend listens on a random `127.0.0.1` port and only the app window can
+reach it — opening the port in a browser is rejected. macOS builds are
+planned (code-signing later).
 
 ### Build & Run Locally
 

@@ -23,6 +23,18 @@ function resolveStaticDir(): string {
 		: path.join(__dirname, '..', 'ui', 'dist');
 }
 
+/**
+ * Portable install root: the directory the app was unpacked to (where the
+ * executable lives) — data/ and providers/ are created next to it. In dev
+ * (electron .) there is no unpacked product, so the workspace root plays the
+ * role of the install root.
+ */
+function resolveInstallRoot(): string {
+	return isDev
+		? path.join(__dirname, '..', '..')
+		: path.dirname(process.execPath);
+}
+
 async function createWindow(): Promise<void> {
 	mainWindow = new BrowserWindow({
 		width: 1280,
@@ -90,7 +102,12 @@ function createTray(): void {
 
 app.whenReady().then(async () => {
 	// Random loopback port in a safe range + per-launch token (see AGENTS.md §5).
-	server = await startServer({ desktop: true, staticDir: resolveStaticDir(), port: '40000-40999' });
+	server = await startServer({
+		desktop: true,
+		staticDir: resolveStaticDir(),
+		port: '40000-40999',
+		installRoot: resolveInstallRoot(),
+	});
 
 	// The only IPC channel: open external links in the system browser.
 	ipcMain.handle('shell:openExternal', (_event, url: string) => {

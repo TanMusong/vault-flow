@@ -11,18 +11,21 @@
 
       <div class="field">
         <label for="setup-data-dir">{{ t('setup.data_dir') }}</label>
-        <input id="setup-data-dir" v-model="dataDir" type="text" :disabled="fields.dataDir?.fromEnv || submitting" spellcheck="false">
+        <input id="setup-data-dir" v-model="dataDir" type="text" :disabled="isLocked('dataDir') || submitting" spellcheck="false">
         <div class="field-hint" v-if="fields.dataDir?.fromEnv">{{ t('setup.env_locked') }}</div>
+        <div class="field-hint" v-else-if="fields.dataDir?.fixed">{{ t('setup.fixed_install') }}</div>
       </div>
       <div class="field">
         <label for="setup-provider-dir">{{ t('setup.provider_dir') }}</label>
-        <input id="setup-provider-dir" v-model="providerDir" type="text" :disabled="fields.providerDir?.fromEnv || submitting" spellcheck="false">
+        <input id="setup-provider-dir" v-model="providerDir" type="text" :disabled="isLocked('providerDir') || submitting" spellcheck="false">
         <div class="field-hint" v-if="fields.providerDir?.fromEnv">{{ t('setup.env_locked') }}</div>
+        <div class="field-hint" v-else-if="fields.providerDir?.fixed">{{ t('setup.fixed_install') }}</div>
       </div>
       <div class="field">
         <label for="setup-download-dir">{{ t('setup.download_dir') }}</label>
-        <input id="setup-download-dir" v-model="downloadDir" type="text" :disabled="fields.downloadDir?.fromEnv || submitting" spellcheck="false">
+        <input id="setup-download-dir" v-model="downloadDir" type="text" :disabled="isLocked('downloadDir') || submitting" spellcheck="false">
         <div class="field-hint" v-if="fields.downloadDir?.fromEnv">{{ t('setup.env_locked') }}</div>
+        <div class="field-hint" v-else-if="fields.downloadDir?.fixed">{{ t('setup.fixed_install') }}</div>
       </div>
 
       <div class="setup-error" v-if="error">{{ error }}</div>
@@ -38,7 +41,7 @@
 import { ref, onMounted } from 'vue';
 import { t } from '../locales/index';
 
-interface PathField { value: string; fromEnv: boolean }
+interface PathField { value: string; fromEnv: boolean; fixed?: boolean }
 interface SetupState {
   required: boolean;
   fields: { dataDir: PathField; providerDir: PathField; downloadDir: PathField };
@@ -52,6 +55,10 @@ const providerDir = ref('');
 const downloadDir = ref('');
 const submitting = ref(false);
 const error = ref('');
+
+function isLocked(key: keyof SetupState['fields']): boolean {
+  return Boolean(fields.value[key]?.fromEnv || fields.value[key]?.fixed);
+}
 
 onMounted(async () => {
   try {

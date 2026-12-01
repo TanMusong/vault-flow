@@ -12,7 +12,7 @@ import { beginStep, completeStep, markReady, markError, isReady, getInitStatus, 
 import { init as initStore, getTasks, fixStaleDownloading, resetStaleRunStates } from './db/store';
 import { init as initRegistry } from './browser/registry';
 import { startAll as startScheduler } from './scheduler/scheduler';
-import { resolvePaths, setActivePaths, getActivePaths } from './config/paths';
+import { resolvePaths, setActivePaths, getActivePaths, setInstallRoot } from './config/paths';
 import { registerStartupHook, triggerStartup } from './config/setup';
 import { VersionCheckService } from './provider/version-check.service';
 import { CoreVersionCheckService } from './provider/core-version-check.service';
@@ -31,6 +31,13 @@ export interface StartServerOptions {
 	port?: string;
 	/** Bind host. Defaults: desktop → 127.0.0.1, otherwise SERVER_HOST/WEB_HOST. */
 	host?: string;
+	/**
+	 * Portable install root (desktop): data and provider directories are fixed
+	 * to `<installRoot>/data` and `<installRoot>/providers`, only the download
+	 * directory is asked in the first-run wizard (stored under
+	 * `<installRoot>/data/config.json`).
+	 */
+	installRoot?: string;
 }
 
 export interface RunningServer {
@@ -235,6 +242,10 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 	const app = await NestFactory.create<NestExpressApplication>(AppModule);
 	app.enableShutdownHooks();
 	const expressApp = app.getHttpAdapter().getInstance();
+
+	if (options.installRoot) {
+		setInstallRoot(options.installRoot);
+	}
 
 	// Boot status endpoint — registered before the gate so it works from the very
 	// first moment the web UI loads, even while the API is still initializing.
