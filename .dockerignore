@@ -2,6 +2,8 @@
 
 **/dist
 **/build
+desktop/release
+desktop/ui
 
 *.log
 npm-debug.log*

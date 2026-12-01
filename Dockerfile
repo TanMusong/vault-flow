@@ -9,6 +9,11 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json ./server/package.json
 COPY web/package.json ./web/package.json
+COPY desktop/package.json ./desktop/package.json
+
+# The desktop workspace pulls Electron as a devDependency — skip its binary
+# download here (the image never runs the desktop shell).
+ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 
 RUN npm ci
 
@@ -45,6 +50,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY server/package.json ./server/package.json
 COPY web/package.json ./web/package.json
+COPY desktop/package.json ./desktop/package.json
 
 # Install runtime dependencies only
 RUN npm ci --omit=dev
