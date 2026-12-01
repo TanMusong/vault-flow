@@ -1,0 +1,40 @@
+# Desktop packaging (AGENTS.md §5): Windows x64 zip, portable, no Node required.
+# Chromium is NOT bundled: the app downloads Playwright Chromium on first run
+# (see AGENTS.md §6). macOS (Intel / Apple Silicon) builds are planned with code
+# signing later — the code is already platform-neutral; enable only together
+# with a signing identity:
+# mac:
+#   icon: assets/icon.png
+#   category: public.app-category.productivity
+#   target:
+#     - { target: zip, arch: [x64, arm64] }
+appId: com.vaultflow.desktop
+productName: Vault Flow
+directories:
+  output: release
+# @duckdb/node-api ships Node-API prebuilds (no ABI rebuild needed); keep its
+# native .node files on disk (asar cannot load binaries).
+npmRebuild: false
+files:
+  - dist/**
+  - assets/**
+  - ui/dist/**
+  - package.json
+  # Workspace packages are copied wholesale — keep local-only and
+  # source files out of the shipped package.
+  - '!**/.env'
+  - '!**/.env.*'
+  - '!**/node_modules/@vault-flow/server/src/**'
+  - '!**/node_modules/@vault-flow/server/tsconfig.json'
+  - '!**/node_modules/@vault-flow/server/tsconfig.tsbuildinfo'
+asarUnpack:
+  - '**/node_modules/@duckdb/**'
+  - ui/**
+win:
+  icon: assets/icon.png
+  target:
+    - target: zip
+      arch:
+        - x64
+  artifactName: VaultFlow-win-${version}.zip
+asar: true

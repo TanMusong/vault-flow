@@ -152,3 +152,6 @@ dst/
 downloads/
 data/
 providers/
+# Desktop packaging output
+desktop/release/
+desktop/ui/

@@ -1,0 +1,22 @@
+{
+  "name": "@vault-flow/desktop",
+  "version": "1.0.6",
+  "private": true,
+  "description": "Vault Flow desktop shell (Electron): window, tray and embedded server lifecycle",
+  "author": "TanMusong",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc",
+    "start": "electron .",
+    "copy:ui": "node scripts/copy-ui.mjs",
+    "package:win": "npm run copy:ui && electron-builder --win zip --publish never"
+  },
+  "dependencies": {
+    "@vault-flow/server": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "electron": "45.5.0",
+    "electron-builder": "^26.0.0"
+  }
+}
