@@ -5,23 +5,25 @@ FROM node:22-slim AS build
 
 WORKDIR /app
 
+RUN corepack enable && corepack prepare pnpm@12.21.0 --activate
+
 # Copy workspace manifests first for better layer caching
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY server/package.json ./server/package.json
 COPY web/package.json ./web/package.json
 COPY desktop/package.json ./desktop/package.json
+COPY desktop/scripts ./desktop/scripts
 
-# The desktop workspace pulls Electron as a devDependency — skip its binary
-# download here (the image never runs the desktop shell).
+# The desktop shell's postinstall downloads Electron; the image never runs it.
 ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
 
-RUN npm ci
+RUN pnpm install --frozen-lockfile
 
 # Copy source
 COPY . .
 
-# Build server and web
-RUN npm run build
+# Build server, web and desktop
+RUN pnpm build
 
 
 # =========================
@@ -42,23 +44,27 @@ RUN apt-get update && apt-get install -y \
 ENV SERVE_STATIC=true \
     WEB_HOST=0.0.0.0 \
     WEB_PORT=5000 \
-    MAX_RUNNING_TASKS=2
+    MAX_RUNNING_TASKS=2 \
+    ELECTRON_SKIP_BINARY_DOWNLOAD=1
 
 WORKDIR /app
 
+RUN corepack enable && corepack prepare pnpm@12.21.0 --activate
+
 # Copy production dependency manifests
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY server/package.json ./server/package.json
 COPY web/package.json ./web/package.json
 COPY desktop/package.json ./desktop/package.json
+COPY desktop/scripts ./desktop/scripts
 
 # Install runtime dependencies only
-RUN npm ci --omit=dev
+RUN pnpm install --prod --frozen-lockfile
 
 # Download Playwright Chromium at build time so the container needs no network
 # at runtime. Headless shell is skipped: the app launches the full Chromium
 # via channel: 'chromium' (real Chrome behaviour for the scraped sites).
-RUN npx playwright install --with-deps chromium --no-shell
+RUN pnpm --filter @vault-flow/server exec playwright install --with-deps chromium --no-shell
 
 # Copy built application
 COPY --from=build /app/server/dist ./server/dist
@@ -73,4 +79,4 @@ RUN mkdir -p \
 
 EXPOSE 5000
 
-CMD ["npm", "run", "start:server"]
+CMD ["node", "server/dist/main.js"]
