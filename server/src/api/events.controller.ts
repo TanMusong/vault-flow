@@ -8,6 +8,7 @@ export class EventsController {
     'task:started', 'task:completed', 'task:failed', 'download:added',
     'download:progress', 'scheduler:updated', 'task:paused', 'task:progress',
     'provider:progress', 'provider:update-available', 'qrcode:update', 'qrcode:scan',
+    'environment:progress',
   ];
 
   constructor(private readonly eventHub: EventHubService) {}

@@ -174,7 +174,14 @@ const enUS: Record<string, string> = {
   "setup.submit": "Save & Start",
   "setup.submitting": "Starting…",
   "setup.load_failed": "Failed to load setup state",
-  "setup.submit_failed": "Failed to save. Please check the paths and try again."
+  "setup.submit_failed": "Failed to save. Please check the paths and try again.",
+  "env.title": "Browser component required",
+  "env.desc": "Browser automation needs the Chromium component (about 150 MB). Click to download it now.",
+  "env.download": "Download",
+  "env.preparing": "Preparing…",
+  "env.downloading": "Downloading",
+  "env.retry": "Retry",
+  "env.failed": "Download failed. Please check your network and try again."
 };
 
 const zhCN: Record<string, string> = {
@@ -353,7 +360,14 @@ const zhCN: Record<string, string> = {
   "setup.submit": "保存并启动",
   "setup.submitting": "正在启动…",
   "setup.load_failed": "加载设置状态失败",
-  "setup.submit_failed": "保存失败，请检查路径后重试"
+  "setup.submit_failed": "保存失败，请检查路径后重试",
+  "env.title": "需要下载环境组件",
+  "env.desc": "浏览器自动化需要 Chromium 组件（约 150MB），点击立即下载。",
+  "env.download": "下载",
+  "env.preparing": "正在准备…",
+  "env.downloading": "正在下载",
+  "env.retry": "重试",
+  "env.failed": "下载失败，请检查网络后重试"
 };
 
 const zhTW: Record<string, string> = {
@@ -532,7 +546,14 @@ const zhTW: Record<string, string> = {
   "setup.submit": "儲存並啟動",
   "setup.submitting": "正在啟動…",
   "setup.load_failed": "載入設定狀態失敗",
-  "setup.submit_failed": "儲存失敗，請檢查路徑後重試"
+  "setup.submit_failed": "儲存失敗，請檢查路徑後重試",
+  "env.title": "需要下載環境組件",
+  "env.desc": "瀏覽器自動化需要 Chromium 組件（約 150MB），點擊立即下載。",
+  "env.download": "下載",
+  "env.preparing": "正在準備…",
+  "env.downloading": "正在下載",
+  "env.retry": "重試",
+  "env.failed": "下載失敗，請檢查網路後重試"
 };
 
 import { ref } from 'vue';

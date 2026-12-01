@@ -2,6 +2,7 @@
   <BootstrapScreen v-if="!bootstrapReady && !setupRequired" :status="bootstrapStatus" />
   <SetupWizard v-else-if="!bootstrapReady" @submitted="onSetupSubmitted" />
   <div v-else class="layout">
+    <EnvironmentOverlay v-if="environmentMissing" @ready="environmentMissing = false" />
     <aside class="sidebar" :class="{ expanded: sidebarExpanded, animate: sidebarAnimate }">
       <div class="sidebar-logo" @click="toggleSidebar">
         <img src="/icon.png" class="sidebar-logo-icon" alt="Vault Flow">
@@ -141,6 +142,7 @@ import CreateTaskModal from './components/CreateTaskModal.vue';
 import LoginDialog from './components/LoginDialog.vue';
 import BootstrapScreen from './components/BootstrapScreen.vue';
 import SetupWizard from './components/SetupWizard.vue';
+import EnvironmentOverlay from './components/EnvironmentOverlay.vue';
 import type { BootstrapStatus } from './utils';
 
 const route = useRoute();
@@ -272,6 +274,7 @@ let bootstrapTimer: ReturnType<typeof setTimeout> | null = null;
 const bootstrapStatus = ref<BootstrapStatus | null>(null);
 const bootstrapReady = ref(false);
 const setupRequired = ref(false);
+const environmentMissing = ref(false);
 
 async function pollBootstrapStatus() {
   try {
@@ -304,6 +307,12 @@ function startApp() {
   // Initial fetch
   fetch('/api/locale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale: currentLocale.value }) });
   fetchSidebarStats();
+  // Browser component check: when Playwright Chromium is missing (desktop
+  // first run), block the UI with the download overlay (AGENTS.md §6).
+  fetch('/api/environment/status')
+    .then(r => r.json())
+    .then((data: { ready?: boolean }) => { if (data.ready === false) environmentMissing.value = true; })
+    .catch(() => {});
   // Check core version
   fetch('/api/version').then(r => r.json()).then(data => {
     if (data.hasUpdate) coreHasUpdate.value = true;
