@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 import { config as loadEnv } from 'dotenv';
 import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
 loadEnv({ path: path.join(__dirname, '..', '.env') });
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
@@ -10,6 +12,7 @@ import { beginStep, completeStep, markReady, markError, isReady, getInitStatus }
 import { init as initStore, getTasks, fixStaleDownloading, resetStaleRunStates } from './db/store';
 import { init as initRegistry } from './browser/registry';
 import { startAll as startScheduler } from './scheduler/scheduler';
+import { config as appConfig } from './config/manager';
 import { VersionCheckService } from './provider/version-check.service';
 import { CoreVersionCheckService } from './provider/core-version-check.service';
 
@@ -18,7 +21,31 @@ const WEB_PORT = parseInt(process.env.WEB_PORT || '', 10) || 5000;
 const SERVE_STATIC = process.env.SERVE_STATIC === 'true';
 const HOST = SERVE_STATIC ? (process.env.WEB_HOST || '0.0.0.0') : (process.env.SERVER_HOST || '127.0.0.1');
 const PORT = SERVE_STATIC ? WEB_PORT : SERVER_PORT;
-const API_TOKEN = process.env.API_TOKEN || '';
+
+/**
+ * The API is only meant to be reached through the web UI, and that must not
+ * cost the user any configuration: when API_TOKEN is not set, a per-install
+ * secret is generated and persisted next to the database. The web UI receives
+ * it as an httpOnly cookie on page load and every later API call carries it.
+ */
+function resolveApiToken(): string {
+  if (process.env.API_TOKEN) return process.env.API_TOKEN;
+  const file = path.join(appConfig.databaseDir, '.api-token');
+  try {
+    const existing = fs.readFileSync(file, 'utf-8').trim();
+    if (existing) return existing;
+  } catch { /* first start: no token yet */ }
+  const token = crypto.randomBytes(32).toString('hex');
+  try {
+    fs.mkdirSync(appConfig.databaseDir, { recursive: true });
+    fs.writeFileSync(file, token, { encoding: 'utf-8', mode: 0o600 });
+  } catch (err) {
+    console.error('[auth] Failed to persist API token:', (err as Error).message);
+  }
+  return token;
+}
+
+const API_TOKEN = resolveApiToken();
 
 function isLoopback(ip: string): boolean {
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
@@ -26,30 +53,26 @@ function isLoopback(ip: string): boolean {
 
 function authMiddleware(req: Request, res: Response, next: NextFunction): void {
   if (!req.path.startsWith('/api')) return next();
-  // Authenticated mode: API_TOKEN configured
-  if (API_TOKEN) {
-    const headerKey = (req.headers['x-api-key'] as string) || '';
-    const bearerKey = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    const queryKey = (req.query.api_key as string) || '';
-    const cookieKey = (req.headers.cookie || '')
-      .split(';')
-      .map((c) => c.trim())
-      .find((c) => c.startsWith('vf_api_key='))
-      ?.slice('vf_api_key='.length) || '';
-    const provided = headerKey || bearerKey || queryKey || cookieKey;
-    if (provided !== API_TOKEN) {
-      res.status(401).json({ message: 'Unauthorized' });
-      return;
-    }
+  const headerKey = (req.headers['x-api-key'] as string) || '';
+  const bearerKey = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  const queryKey = (req.query.api_key as string) || '';
+  const cookieKey = (req.headers.cookie || '')
+    .split(';')
+    .map((c) => c.trim())
+    .find((c) => c.startsWith('vf_api_key='))
+    ?.slice('vf_api_key='.length) || '';
+  // Any matching credential passes; the web UI uses the httpOnly cookie that
+  // the static handler below sets on page load. One stale/wrong channel must
+  // not shadow a valid one.
+  if (headerKey === API_TOKEN || bearerKey === API_TOKEN || queryKey === API_TOKEN || cookieKey === API_TOKEN) {
     return next();
   }
-  // No token configured: loopback only
+  // Local processes (healthchecks, tools on the server host) need no token.
   const ip = req.ip || req.socket.remoteAddress || '';
-  if (!isLoopback(ip)) {
-    res.status(403).json({ message: 'API_TOKEN not configured; only localhost is allowed' });
-    return;
+  if (isLoopback(ip)) {
+    return next();
   }
-  next();
+  res.status(401).json({ message: 'Unauthorized' });
 }
 
 async function bootstrap() {
@@ -83,13 +106,14 @@ async function bootstrap() {
   // Serve web static files in Docker/production mode
   if (SERVE_STATIC) {
     const staticDir = path.join(__dirname, '..', '..', 'web', 'dist');
-    app.useStaticAssets(staticDir);
+    // index: false so document routes fall through to the catch-all below,
+    // which is what issues the auth cookie (serve-static would otherwise
+    // answer "/" with index.html and skip it).
+    app.useStaticAssets(staticDir, { index: false });
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
       // Set auth cookie so <img>/<video>/EventSource (which cannot set headers) pass auth.
-      if (API_TOKEN) {
-        res.cookie('vf_api_key', API_TOKEN, { httpOnly: true, sameSite: 'strict', path: '/' });
-      }
+      res.cookie('vf_api_key', API_TOKEN, { httpOnly: true, sameSite: 'strict', path: '/' });
       res.sendFile(path.join(staticDir, 'index.html'));
     });
   }
