@@ -20,4 +20,6 @@ export interface BootstrapStatus {
   current: string | null;
   steps: { id: string; done: boolean }[];
   error: string | null;
+  /** First-run path setup has not been completed yet */
+  setupRequired: boolean;
 }

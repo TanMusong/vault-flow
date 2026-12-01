@@ -164,7 +164,17 @@ const enUS: Record<string, string> = {
   "init.database": "Initializing database",
   "init.providers": "Loading providers",
   "init.scheduler": "Starting task scheduler",
-  "init.error": "Initialization failed"
+  "init.error": "Initialization failed",
+  "setup.title": "Initial Setup",
+  "setup.desc": "Set the data, provider and download directories. This is required on first launch and can be changed later in settings.",
+  "setup.data_dir": "Data directory (database, browser state)",
+  "setup.provider_dir": "Provider directory (installed providers)",
+  "setup.download_dir": "Download directory",
+  "setup.env_locked": "Provided by an environment variable",
+  "setup.submit": "Save & Start",
+  "setup.submitting": "Starting…",
+  "setup.load_failed": "Failed to load setup state",
+  "setup.submit_failed": "Failed to save. Please check the paths and try again."
 };
 
 const zhCN: Record<string, string> = {
@@ -333,7 +343,17 @@ const zhCN: Record<string, string> = {
   "init.database": "正在初始化数据库",
   "init.providers": "正在加载数据源",
   "init.scheduler": "正在启动任务调度",
-  "init.error": "初始化失败"
+  "init.error": "初始化失败",
+  "setup.title": "首次启动设置",
+  "setup.desc": "请设置数据、数据源与下载目录。首次启动必须设置，之后可在设置界面中修改。",
+  "setup.data_dir": "数据目录（数据库、浏览器状态）",
+  "setup.provider_dir": "数据源目录（已安装的数据源）",
+  "setup.download_dir": "下载目录",
+  "setup.env_locked": "由环境变量提供，不可修改",
+  "setup.submit": "保存并启动",
+  "setup.submitting": "正在启动…",
+  "setup.load_failed": "加载设置状态失败",
+  "setup.submit_failed": "保存失败，请检查路径后重试"
 };
 
 const zhTW: Record<string, string> = {
@@ -502,7 +522,17 @@ const zhTW: Record<string, string> = {
   "init.database": "正在初始化資料庫",
   "init.providers": "正在載入資料來源",
   "init.scheduler": "正在啟動任務排程",
-  "init.error": "初始化失敗"
+  "init.error": "初始化失敗",
+  "setup.title": "首次啟動設定",
+  "setup.desc": "請設定資料、資料來源與下載目錄。首次啟動必須設定，之後可在設定介面中修改。",
+  "setup.data_dir": "資料目錄（資料庫、瀏覽器狀態）",
+  "setup.provider_dir": "資料來源目錄（已安裝的資料來源）",
+  "setup.download_dir": "下載目錄",
+  "setup.env_locked": "由環境變數提供，不可修改",
+  "setup.submit": "儲存並啟動",
+  "setup.submitting": "正在啟動…",
+  "setup.load_failed": "載入設定狀態失敗",
+  "setup.submit_failed": "儲存失敗，請檢查路徑後重試"
 };
 
 import { ref } from 'vue';

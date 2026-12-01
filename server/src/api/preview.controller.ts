@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { StoreService } from '../database/store.service';
 import { config } from '../config/manager';
+import { getActivePaths } from '../config/paths';
 import { FileIndex } from '../db/file-index';
 
 const MIME_MAP: Record<string, string> = {
@@ -38,7 +39,11 @@ export class PreviewController implements OnModuleInit {
 
   /** Warm the index during boot so the first preview is not the slow one. */
   onModuleInit() {
-    void this.downloadIndexLazy();
+    // With first-run setup pending the download dir is not known yet; the
+    // index is then built lazily on the first preview request instead.
+    if (getActivePaths()) {
+      void this.downloadIndexLazy();
+    }
   }
 
   private downloadIndexLazy(): Promise<FileIndex> {

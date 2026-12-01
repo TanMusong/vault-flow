@@ -31,10 +31,10 @@ RUN apt-get update && apt-get install -y \
     --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
-ENV DOWNLOAD_DIR=/app/downloads \
-    DATA_DIR=/app/data \
-    PROVIDER_DIR=/app/providers \
-    SERVE_STATIC=true \
+# Path variables (DATA_DIR / DOWNLOAD_DIR / PROVIDER_DIR) are deliberately not
+# baked in: docker-compose.yml passes them to skip the first-run wizard, while
+# a bare `docker run` without them enters the wizard on first web visit.
+ENV SERVE_STATIC=true \
     WEB_HOST=0.0.0.0 \
     WEB_PORT=5000 \
     MAX_RUNNING_TASKS=2

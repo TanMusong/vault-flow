@@ -1,5 +1,6 @@
 <template>
-  <BootstrapScreen v-if="!bootstrapReady" :status="bootstrapStatus" />
+  <BootstrapScreen v-if="!bootstrapReady && !setupRequired" :status="bootstrapStatus" />
+  <SetupWizard v-else-if="!bootstrapReady" @submitted="onSetupSubmitted" />
   <div v-else class="layout">
     <aside class="sidebar" :class="{ expanded: sidebarExpanded, animate: sidebarAnimate }">
       <div class="sidebar-logo" @click="toggleSidebar">
@@ -139,6 +140,7 @@ import { t, setLocale, getLocale } from './locales/index';
 import CreateTaskModal from './components/CreateTaskModal.vue';
 import LoginDialog from './components/LoginDialog.vue';
 import BootstrapScreen from './components/BootstrapScreen.vue';
+import SetupWizard from './components/SetupWizard.vue';
 import type { BootstrapStatus } from './utils';
 
 const route = useRoute();
@@ -269,6 +271,7 @@ let bootstrapTimer: ReturnType<typeof setTimeout> | null = null;
 
 const bootstrapStatus = ref<BootstrapStatus | null>(null);
 const bootstrapReady = ref(false);
+const setupRequired = ref(false);
 
 async function pollBootstrapStatus() {
   try {
@@ -276,6 +279,11 @@ async function pollBootstrapStatus() {
     if (res.ok) {
       const data = await res.json() as BootstrapStatus;
       bootstrapStatus.value = data;
+      if (data.setupRequired) {
+        // First-run wizard: stop polling until the user submits the paths.
+        setupRequired.value = true;
+        return;
+      }
       if (data.ready) {
         bootstrapReady.value = true;
         startApp();
@@ -284,6 +292,12 @@ async function pollBootstrapStatus() {
     }
   } catch { /* server not accepting connections yet */ }
   bootstrapTimer = setTimeout(pollBootstrapStatus, 700);
+}
+
+function onSetupSubmitted() {
+  // Paths are saved on the server; resume boot progress polling.
+  setupRequired.value = false;
+  pollBootstrapStatus();
 }
 
 function startApp() {

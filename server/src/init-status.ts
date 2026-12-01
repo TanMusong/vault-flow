@@ -20,6 +20,8 @@ export interface InitStatus {
 	steps: InitStepStatus[];
 	/** Fatal startup error message, if any */
 	error: string | null;
+	/** True while first-run path setup has not been completed yet */
+	setupRequired: boolean;
 }
 
 const steps: InitStepStatus[] = [
@@ -30,6 +32,11 @@ const steps: InitStepStatus[] = [
 
 let ready = false;
 let error: string | null = null;
+let setupRequired = false;
+
+function setSetupRequired(required: boolean): void {
+	setupRequired = required;
+}
 
 function beginStep(id: string): void {
 	const step = steps.find(s => s.id === id);
@@ -59,7 +66,8 @@ function getInitStatus(): InitStatus {
 		error,
 		current: steps.find(s => !s.done)?.id ?? null,
 		steps: steps.map(s => ({ ...s })),
+		setupRequired,
 	};
 }
 
-export { beginStep, completeStep, markReady, markError, isReady, getInitStatus };
+export { beginStep, completeStep, markReady, markError, isReady, getInitStatus, setSetupRequired };

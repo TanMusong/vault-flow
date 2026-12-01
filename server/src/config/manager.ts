@@ -1,7 +1,4 @@
-import os from 'os';
-import path from 'path';
-
-const HOME = os.homedir();
+import { requireActivePaths } from './paths';
 
 let currentLocale = 'zh-CN';
 
@@ -16,11 +13,13 @@ interface Config {
 	readonly maxRunningTasks: number;
 }
 
+// The three directories come from first-run setup (env > config file, see
+// config/paths.ts) — no silent runtime defaults.
 const config: Config = {
 	get port(): number { return parseInt(process.env.SERVER_PORT || '', 10) || 3000; },
-	get downloadDir(): string { return process.env.DOWNLOAD_DIR || path.join(HOME, 'vault-flow', 'downloads'); },
-	get databaseDir(): string { return process.env.DATA_DIR || path.join(HOME, 'vault-flow', 'data'); },
-	get providerDir(): string { return process.env.PROVIDER_DIR || path.join(HOME, 'vault-flow', 'providers'); },
+	get downloadDir(): string { return requireActivePaths().downloadDir; },
+	get databaseDir(): string { return requireActivePaths().dataDir; },
+	get providerDir(): string { return requireActivePaths().providerDir; },
 	get maxRunningTasks(): number { return parseInt(process.env.MAX_RUNNING_TASKS || '', 10) || 2; }
 };
 

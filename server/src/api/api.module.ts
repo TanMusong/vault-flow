@@ -12,6 +12,7 @@ import { VerifyController } from './verify.controller';
 import { GlobalController } from './global.controller';
 import { PreviewController } from './preview.controller';
 import { InfoController } from './info.controller';
+import { SetupController } from './setup.controller';
 
 @Module({
   imports: [BrowserModule, SchedulerModule, ProviderModule],
@@ -26,6 +27,7 @@ import { InfoController } from './info.controller';
     GlobalController,
     PreviewController,
     InfoController,
+    SetupController,
   ],
 })
 export class ApiModule {}
