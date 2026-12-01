@@ -87,10 +87,22 @@
           <span v-t="'page.source_code'"></span>
         </a>
         <div v-if="route.name === 'detail' && detailTask" class="detail-top-actions">
-          <button class="btn btn-primary" @click="runDetailTask" :disabled="isDetailDownloading">
-            <i class="fa-solid fa-play"></i>
-            <span v-t="'btn.run_now'"></span>
-          </button>
+          <template v-if="detailTask.last_state === 2">
+            <button class="btn btn-primary" @click="showLoginDialog = true">
+              <i class="fa-solid fa-key"></i>
+              <span v-t="'btn.login'"></span>
+            </button>
+          </template>
+          <template v-else>
+            <button class="btn btn-primary" @click="runDetailTask" :disabled="isDetailDownloading">
+              <i class="fa-solid fa-play"></i>
+              <span v-t="'btn.run_now'"></span>
+            </button>
+            <button class="btn btn-gray" @click="toggleDetailPause">
+              <i :class="detailTask.paused ? 'fa-solid fa-toggle-on' : 'fa-solid fa-toggle-off'"></i>
+              <span>{{ detailTask.paused ? t('btn.resume') : t('btn.pause') }}</span>
+            </button>
+          </template>
         </div>
       </div>
       <div class="page-container">
@@ -98,6 +110,7 @@
       </div>
     </main>
     <CreateTaskModal :visible="showCreateModal" @close="showCreateModal = false" @created="showCreateModal = false" />
+    <LoginDialog v-if="detailTask" :visible="showLoginDialog" :task="detailTask" @close="showLoginDialog = false" @logged-in="onLoggedIn" />
 
     <!-- Provider install overlay -->
     <div v-if="providerUploading" class="provider-overlay">
@@ -124,6 +137,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { t, setLocale, getLocale } from './locales/index';
 import CreateTaskModal from './components/CreateTaskModal.vue';
+import LoginDialog from './components/LoginDialog.vue';
 import BootstrapScreen from './components/BootstrapScreen.vue';
 import type { BootstrapStatus } from './utils';
 
@@ -389,6 +403,7 @@ const showNewTaskBtn = computed(() => {
 
 // Detail page task data
 const detailTask = ref<any>(null);
+const showLoginDialog = ref(false);
 const now = ref(Date.now());
 
 const isDetailDownloading = computed(() => {
@@ -415,6 +430,21 @@ async function runDetailTask() {
   if (!detailTask.value) return;
   await fetch(`/api/tasks/${detailTask.value.id}/run`, { method: 'POST' });
   await fetchDetailTask(detailTask.value.id);
+}
+
+async function toggleDetailPause() {
+  if (!detailTask.value) return;
+  try {
+    const res = await fetch(`/api/tasks/${detailTask.value.id}/pause`, { method: 'POST' });
+    if (res.ok) {
+      const data = await res.json();
+      detailTask.value.paused = data.paused;
+    }
+  } catch {}
+}
+
+function onLoggedIn(task: any) {
+  if (task) detailTask.value = task;
 }
 </script>
 

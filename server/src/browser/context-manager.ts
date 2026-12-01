@@ -16,6 +16,9 @@ interface ManagedContext {
 }
 
 const CONTEXT_VIEWPORT = { width: 1280, height: 800 };
+// Regular Chrome UA — Playwright's default HeadlessChrome UA makes some sites
+// (e.g. Douyin's passport login panel) degrade or not render at all.
+const CONTEXT_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36';
 const AUTOSAVE_INTERVAL_MS = 30_000;
 
 let browser: Browser | null = null;
@@ -81,14 +84,14 @@ async function getBrowserContext(key: string): Promise<BrowserContext> {
 		let context: BrowserContext | null = null;
 		if (fs.existsSync(file)) {
 			try {
-				context = await instance.newContext({ viewport: CONTEXT_VIEWPORT, storageState: file });
+				context = await instance.newContext({ viewport: CONTEXT_VIEWPORT, userAgent: CONTEXT_UA, storageState: file });
 			} catch (err) {
 				console.error(`[browser] invalid storage state for "${key}", recreating:`, (err as Error).message);
 				try { fs.rmSync(file, { force: true }); } catch { /* ignore */ }
 			}
 		}
 		if (!context) {
-			context = await instance.newContext({ viewport: CONTEXT_VIEWPORT });
+			context = await instance.newContext({ viewport: CONTEXT_VIEWPORT, userAgent: CONTEXT_UA });
 		}
 		contexts.set(key, { context, statePath: file });
 		return context;

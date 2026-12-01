@@ -1,11 +1,17 @@
 import * as store from '../db/store';
 import { runTask, getRunningCount } from '../browser/runner';
 import type { Task } from '../types';
+import { TaskState } from '../types';
 import { events } from '../events';
 import { config } from '../config/manager';
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const queueCheckTimer = { timer: null as ReturnType<typeof setTimeout> | null };
+
+/** Login-expired tasks stop their schedule timer (like paused) until the user re-logs in. */
+function isStopped(task: Task): boolean {
+	return task.paused || task.last_state === TaskState.LoginExpired;
+}
 
 function msToNext(intervalMs: number, nextRun: string | null): number {
 	if (!nextRun) return intervalMs;
@@ -27,7 +33,7 @@ function setTimer(taskId: string, delay: number, fn: () => void): void {
  */
 async function executeAndReschedule(taskId: string): Promise<void> {
 	const current = await store.getTask(taskId);
-	if (!current || current.paused) return;
+	if (!current || isStopped(current)) return;
 
 	if (getRunningCount() >= config.maxRunningTasks) {
 		await store.setTaskRunState(taskId, { run_state: 2 });
@@ -45,7 +51,7 @@ async function executeAndReschedule(taskId: string): Promise<void> {
 	}
 
 	const updated = await store.getTask(taskId);
-	if (updated && !updated.paused) {
+	if (updated && !isStopped(updated)) {
 		const delayMs = updated.interval * 1000;
 		const nextRun = new Date(Date.now() + delayMs).toISOString();
 		setTimer(taskId, delayMs, () => {
@@ -59,7 +65,7 @@ async function executeAndReschedule(taskId: string): Promise<void> {
 
 function scheduleTask(task: Task, immediate?: boolean): void {
 	clearTask(task.id);
-	if (task.paused) return;
+	if (isStopped(task)) return;
 
 	const intervalMs = (task.interval || 1800) * 1000;
 	const delay = immediate ? 0 : msToNext(intervalMs, task.next_run);
@@ -87,7 +93,7 @@ async function processQueue(): Promise<void> {
 
 	const tasks = await store.getTasks();
 	const waiting = tasks
-		.filter(t => !t.paused && t.run_state === 2)
+		.filter(t => !isStopped(t) && t.run_state === 2)
 		.sort((a, b) => (a.next_run || '').localeCompare(b.next_run || ''));
 
 	if (waiting.length === 0) return;
@@ -116,9 +122,9 @@ async function rescheduleTask(taskId: string, immediate?: boolean): Promise<void
 async function startAll(): Promise<void> {
 	const tasks = await store.getTasks();
 	for (const task of tasks) {
-		if (!task.paused) scheduleTask(task);
+		if (!isStopped(task)) scheduleTask(task);
 	}
-	console.log(`[scheduler] Started ${tasks.filter(t => !t.paused).length} tasks`);
+	console.log(`[scheduler] Started ${tasks.filter(t => !isStopped(t)).length} tasks`);
 }
 
 function stopAll(): void {

@@ -32,6 +32,7 @@ input[type="number"] { -moz-appearance: textfield; }
 .task-row-last-result { font-size: 12px; padding: 4px 10px; border-radius: 6px; font-weight: 500; display: inline-flex; align-items: center; gap: 4px; }
 .task-row-last-result.success { background: rgba(76,175,80,0.15); color: #4caf50; }
 .task-row-last-result.error { background: rgba(244,67,54,0.15); color: #f44336; }
+.task-row-last-result.expired { background: rgba(255,152,0,0.15); color: #ff9800; }
 .task-row-last-result.pending { background: rgba(149,152,158,0.15); color: #95989e; }
 
 @media (max-width: 768px) {

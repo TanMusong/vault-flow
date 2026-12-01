@@ -17,10 +17,10 @@
           <div class="detail-stats-grid">
             <div class="detail-stat-item">
               <div class="detail-stat-label" v-t="'detail.status_label'"></div>
-              <div class="detail-stat-value" :style="{ color: task.last_state === 2 ? '#f44336' : '#4caf50' }">{{ task.last_state === 2 ? t('status.error') : t('status.normal') }}</div>
-              <i class="detail-stat-icon" :class="task.last_state === 2 ? 'fa-solid fa-circle-xmark' : 'fa-solid fa-circle-check'" :style="{ color: task.last_state === 2 ? '#f44336' : '#4caf50' }"></i>
+              <div class="detail-stat-value" :style="{ color: task.last_state === 2 ? '#ff9800' : '#4caf50' }">{{ task.last_state === 2 ? t('status.login_expired') : t('status.normal') }}</div>
+              <i class="detail-stat-icon" :class="task.last_state === 2 ? 'fa-solid fa-user-lock' : 'fa-solid fa-circle-check'" :style="{ color: task.last_state === 2 ? '#ff9800' : '#4caf50' }"></i>
             </div>
-            <div v-if="!task.paused" class="detail-stat-item">
+            <div v-if="!task.paused && task.last_state !== 2" class="detail-stat-item">
               <div class="detail-stat-label" v-t="'detail.run_label'"></div>
               <div class="detail-stat-value" :style="{ color: isDownloading ? '#1d9bf0' : task?.run_state === 2 ? '#ff9800' : '#95989e' }">
                 {{ isDownloading ? t('detail.running') : task?.run_state === 2 ? t('status.waiting') : t('detail.idle') }}
@@ -177,7 +177,6 @@
       </div>
       <div class="config-actions">
         <button v-if="configDirty" class="btn btn-primary" @click="saveConfig"><i class="fa-solid fa-check"></i> {{ t('btn.save') }}</button>
-        <button class="btn btn-gray" @click="togglePause"><i :class="task.paused ? 'fa-solid fa-toggle-on' : 'fa-solid fa-toggle-off'"></i> {{ task.paused ? t('btn.enable') : t('btn.disable') }}</button>
         <button class="btn btn-danger" @click="deleteTask"><i class="fa-solid fa-trash"></i> {{ t('btn.delete') }}</button>
       </div>
     </div>
@@ -335,13 +334,17 @@ interface ConfigItem {
   placeholder?: string | Record<string, string>;
   default?: any;
   immutable?: boolean;
+  password?: boolean;
+  qrcode?: boolean;
   values?: { key: string; name: string | Record<string, string> }[];
   on?: ConfigItem[];
   off?: ConfigItem[];
 }
 
 const providerConfigItems = computed<ConfigItem[]>(() => {
-  return (providerMap.value[task.value?.site]?.config as ConfigItem[]) || [];
+  const items = (providerMap.value[task.value?.site]?.config as ConfigItem[]) || [];
+  // Cookies are login state (managed by the "登录" dialog), not task config.
+  return items.filter(item => item.type !== 'cookies' && item.key !== 'cookies');
 });
 
 function isImmutable(item: ConfigItem): boolean {
@@ -370,7 +373,7 @@ function initProviderConfig(data: Record<string, any>) {
   editIntervalSnapshot.value = editInterval.value;
   Object.keys(providerConfig).forEach(key => delete providerConfig[key]);
   for (const item of providerConfigItems.value) {
-    if ((item as any).password) {
+    if ((item as any).password || item.type === 'cookies') {
       providerConfig[item.key] = '';
     } else if (data[item.key] !== undefined) {
       providerConfig[item.key] = data[item.key];
@@ -425,17 +428,6 @@ async function saveConfig() {
     if (res.ok) {
       providerConfigSnapshot.value = { ...providerConfig };
       editIntervalSnapshot.value = editInterval.value;
-    }
-  } catch (e) {}
-}
-
-async function togglePause() {
-  const id = route.params.id as string;
-  try {
-    const res = await fetch(`/api/tasks/${id}/pause`, { method: 'POST' });
-    if (res.ok) {
-      const data = await res.json();
-      task.value.paused = data.paused;
     }
   } catch (e) {}
 }
@@ -712,6 +704,7 @@ onUnmounted(() => {
 .config-list { display: flex; flex-direction: column; }
 .config-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #1e2226; }
 .config-item:last-child { border-bottom: none; }
+
 .config-label { font-size: 12px; color: #95989e; }
 .config-value { font-size: 13px; color: #fff; }
 .config-input { background: transparent; border: none; border-bottom: 1px solid #282828; border-radius: 0; color: #fff; font-size: 13px; padding: 4px 2px; max-width: 200px; width: 100%; text-align: right; outline: none; }

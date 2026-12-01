@@ -7,7 +7,7 @@ export class EventsController {
   private readonly eventNames = [
     'task:started', 'task:completed', 'task:failed', 'download:added',
     'download:progress', 'scheduler:updated', 'task:paused', 'task:progress',
-    'provider:progress', 'provider:update-available',
+    'provider:progress', 'provider:update-available', 'qrcode:update', 'qrcode:scan',
   ];
 
   constructor(private readonly eventHub: EventHubService) {}

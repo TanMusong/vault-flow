@@ -2,6 +2,7 @@ import { getSite } from './registry';
 import { getBrowserContext, removeBrowserContext, saveBrowserStates } from './context-manager';
 import * as store from '../db/store';
 import type { TaskResult } from '../types';
+import { TaskState } from '../types';
 import type { ProviderContext, TaskConfig, DownloadData, DownloadFile } from '@vault-flow/provider-api';
 import { config } from '../config/manager';
 import { getLocale } from '../config/manager';
@@ -46,6 +47,12 @@ function createProviderContext(taskId: string, cfg: TaskConfig, site: string): P
 		emitTaskProgress: (processed: number, total: number) => {
 			try { events.emitTaskProgress(taskId, processed, total); } catch { /* ignore */ }
 		},
+		emitQrcodeUpdate: (image: string) => {
+			try { events.emitQrcodeUpdate(taskId, image); } catch { /* ignore */ }
+		},
+		emitQrcodeScanResult: (result: { status: string; cookies?: string; message?: string }) => {
+			try { events.emitQrcodeScanResult(taskId, result); } catch { /* ignore */ }
+		},
 		hasSuccessfulDownloadRecord: (postId: string) => store.hasSuccessfulDownload(taskId, postId),
 		hasPostDownloadRecord: (postId: string) => store.hasPostDownload(taskId, postId),
 		addLog: (level: string, message: string) => store.addLog(taskId, level, message),
@@ -74,6 +81,7 @@ async function runTask(taskId: string): Promise<TaskResult> {
 		const task = await store.getTask(taskId);
 		if (!task) throw new Error(`Task ${taskId} not found`);
 		if (task.paused) throw new Error(`Task ${taskId} is paused`);
+		if (task.last_state === TaskState.LoginExpired) throw new Error(`Task ${taskId} login expired`);
 		const registered = getSite(task.site);
 		if (!registered) throw new Error(`Site "${task.site}" not registered`);
 		const site = registered.provider;
@@ -85,6 +93,14 @@ async function runTask(taskId: string): Promise<TaskResult> {
 		try {
 			const ctx = createProviderContext(taskId, task.config, task.site);
 			const result = await site.executeTask(ctx);
+
+			if (result.state === TaskState.LoginExpired) {
+				// Login expired: clear the schedule timer (like paused) until the user re-logs in.
+				await store.setTaskRunState(taskId, { last_state: result.state, nextRun: null, run_state: 0 });
+				store.addLog(taskId, 'warn', `Task login expired: ${task.name}`);
+				events.emitTaskCompleted(taskId, result);
+				return result;
+			}
 
 			await store.setTaskRunState(taskId, { last_state: result.state, nextRun: new Date(Date.now() + (task.interval || 1800) * 1000).toISOString(), run_state: 0 });
 			store.updateTaskRunStats(result.state === 1);
@@ -123,6 +139,57 @@ async function addTask(siteId: string, config: TaskConfig, taskId: string): Prom
 	return { name: result.name };
 }
 
+/**
+ * Write a cookie header string ("a=b; c=d") into the task's persisted
+ * BrowserContext. Cookies are the login state: they are never stored in
+ * task config. Domains come from the provider manifest's cookieDomains.
+ */
+async function applyLoginCookies(siteId: string, taskId: string, cookies: string): Promise<void> {
+	const registered = getSite(siteId);
+	const domains = (registered?.manifest as { cookieDomains?: string[] } | undefined)?.cookieDomains;
+	const domain = domains?.[0];
+	if (!domain) throw new Error(`Site "${siteId}" has no cookieDomains configured`);
+	const parsed = cookies.split(';').map(c => c.trim()).filter(Boolean).map(pair => {
+		const [name, ...valueParts] = pair.split('=');
+		return { name: name.trim(), value: valueParts.join('=').trim(), domain, path: '/' };
+	}).filter(c => c.name && c.value);
+	if (parsed.length === 0) throw new Error('No valid cookies provided');
+	const context = await getBrowserContext(`${siteId}/${taskId}`);
+	await context.addCookies(parsed);
+	await saveBrowserStates().catch(() => { });
+}
+
+/**
+ * Re-login for a task: optionally write cookies into the task's BrowserContext
+ * and/or overlay credential config, then verify login through the provider's
+ * addTask (the login-verification hook). On success the login-expired state is
+ * cleared and the task is unpaused; the caller reschedules it.
+ */
+async function loginTask(taskId: string, opts: { cookies?: string; config?: Record<string, unknown> } = {}): Promise<{ name: string }> {
+	const task = await store.getTask(taskId);
+	if (!task) throw new Error(`Task ${taskId} not found`);
+	if (opts.cookies) await applyLoginCookies(task.site, taskId, opts.cookies);
+	const merged: TaskConfig = { ...task.config, ...(opts.config || {}) };
+	const { name } = await addTask(task.site, merged, taskId);
+	if (opts.config) {
+		await store.updateTask(taskId, { config: merged });
+	}
+	await store.setTaskRunState(taskId, { last_state: TaskState.Success, nextRun: null, run_state: 0 });
+	if (task.paused) await store.updateTask(taskId, { paused: false });
+	return { name };
+}
+
+/**
+ * Drop browser state and provider storage for a task that was never created
+ * (abandoned new-task dialog, failed create, cancelled QR session).
+ */
+async function cleanupIfUncreated(siteId: string, taskId: string): Promise<void> {
+	const task = await store.getTask(taskId);
+	if (task) return;
+	await removeBrowserContext(`${siteId}/${taskId}`).catch(() => { });
+	providerStorage.deleteStorageFile(taskId);
+}
+
 async function deleteTask(taskId: string): Promise<void> {
 	const task = await store.getTask(taskId);
 	if (!task) throw new Error(`Task ${taskId} not found`);
@@ -152,4 +219,40 @@ async function updateTaskConfig(taskId: string, newConfig?: Record<string, unkno
 	await site.onTaskConfigUpdate(ctx, taskId);
 }
 
-export { runTask, addTask, deleteTask, updateTaskConfig, isRunning, getRunningCount };
+/**
+ * Start a QR login session on `siteId` bound to `taskId` (pre-generated for new
+ * tasks, existing id for task config editing). Returns the first QR image.
+ * The context is reset first so the login page always starts signed-out.
+ */
+async function getQrcode(siteId: string, taskId: string, cfg: TaskConfig): Promise<{ image: string }> {
+	const registered = getSite(siteId);
+	if (!registered) throw new Error(`Site "${siteId}" not registered`);
+	const site = registered.provider;
+	if (!site) throw new Error(`Site "${siteId}" not installed`);
+	if (!site.getQrcode) throw new Error(`Site "${siteId}" does not support QR login`);
+
+	// A fresh login attempt must not inherit stale session state.
+	await removeBrowserContext(`${siteId}/${taskId}`).catch(() => { });
+
+	const ctx = createProviderContext(taskId, cfg, siteId);
+	const result = await site.getQrcode(ctx);
+	if (!result.success) throw new Error(result.message);
+	return { image: result.image };
+}
+
+/**
+ * Cancel the QR login session for `taskId`. Tolerates providers without QR
+ * support. When the task was never created (abandoned new-task dialog), the
+ * session's browser state and storage are dropped so no login state leaks.
+ */
+async function cancelQrcode(siteId: string, taskId: string, cfg: TaskConfig): Promise<void> {
+	const registered = getSite(siteId);
+	const site = registered?.provider;
+	if (site?.cancelQrcode) {
+		const ctx = createProviderContext(taskId, cfg, siteId);
+		await site.cancelQrcode(ctx);
+	}
+	await cleanupIfUncreated(siteId, taskId);
+}
+
+export { runTask, addTask, deleteTask, updateTaskConfig, getQrcode, cancelQrcode, applyLoginCookies, loginTask, cleanupIfUncreated, isRunning, getRunningCount };

@@ -51,9 +51,9 @@
             </div>
           </div>
           <div class="task-row-progress">
-            <div class="task-row-status" :style="{ color: isDownloading(task) ? '#4caf50' : task.run_state === 2 ? '#ff9800' : '#95989e' }">
-              {{ isDownloading(task) ? t('status.downloading') : task.run_state === 2 ? t('status.waiting') : task.paused ? t('status.paused') : t('status.idle') }}
-              <span v-if="!isDownloading(task) && !task.paused && task.next_run && task.run_state !== 2" class="task-row-countdown">{{ countdownText(task) }}</span>
+            <div class="task-row-status" :style="{ color: isDownloading(task) ? '#4caf50' : task.last_state === 2 || task.run_state === 2 ? '#ff9800' : '#95989e' }">
+              {{ isDownloading(task) ? t('status.downloading') : task.last_state === 2 ? t('status.login_expired') : task.run_state === 2 ? t('status.waiting') : task.paused ? t('status.paused') : t('status.idle') }}
+              <span v-if="!isDownloading(task) && !task.paused && task.last_state !== 2 && task.next_run && task.run_state !== 2" class="task-row-countdown">{{ countdownText(task) }}</span>
               <span v-if="isDownloading(task)" class="task-row-progress-count">{{ task._progress && task._progress !== '0/0' ? task._progress : '' }}</span>
             </div>
             <div class="task-row-bar" :class="isDownloading(task) ? 'active' : 'idle'">
@@ -62,7 +62,7 @@
           </div>
           <div class="task-row-buttons">
             <span v-if="task.last_state !== 2" class="task-row-last-result success"><i class="fa-solid fa-check"></i> <span v-t="'status.normal'"></span></span>
-            <span v-else class="task-row-last-result error"><i class="fa-solid fa-xmark"></i> <span v-t="'status.error'"></span></span>
+            <span v-else class="task-row-last-result expired"><i class="fa-solid fa-user-lock"></i> <span v-t="'status.login_expired'"></span></span>
           </div>
         </div>
       </div>
@@ -233,7 +233,7 @@ function formatCountdown(ms: number) {
 }
 
 function countdownText(task: Task) {
-  if (isDownloading(task) || task.paused) return '';
+  if (isDownloading(task) || task.paused || task.last_state === 2) return '';
   if (!task.next_run) return '';
   const diff = new Date(task.next_run).getTime() - now.value;
   if (diff <= 0) return t('status.downloading');

@@ -47,6 +47,14 @@ class EventHub extends EventEmitter {
   public emitTaskProgress(taskId: string, processed: number, total: number): void {
     this.emit('task:progress', { taskId, processed, total, timestamp: new Date().toISOString() });
   }
+
+  public emitQrcodeUpdate(taskId: string, image: string): void {
+    this.emit('qrcode:update', { taskId, image, timestamp: new Date().toISOString() });
+  }
+
+  public emitQrcodeScanResult(taskId: string, result: { status: string; cookies?: string; message?: string }): void {
+    this.emit('qrcode:scan', { taskId, ...result, timestamp: new Date().toISOString() });
+  }
 }
 
 export const events = EventHub.getInstance();

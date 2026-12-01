@@ -5,6 +5,7 @@ import { SchedulerService } from '../scheduler/scheduler.service';
 import { EventHubService } from '../events/event-hub.service';
 import { ProviderStorageService } from '../provider/provider-storage.service';
 import { RegistryService } from '../browser/registry.service';
+import { TaskState } from '../types';
 
 function parseTaskInterval(value: unknown, fallback: number): number | null {
   if (value === undefined) return fallback;
@@ -13,14 +14,14 @@ function parseTaskInterval(value: unknown, fallback: number): number | null {
   return Math.floor(interval);
 }
 
-/** Collect config keys flagged as `password` in the provider manifest schema. */
+/** Collect config keys that must be masked in API responses: `password: true` or type `cookies`. */
 function collectPasswordKeys(manifestConfig: unknown[]): Set<string> {
   const keys = new Set<string>();
   const walk = (items: unknown[]) => {
     for (const item of items) {
       if (item && typeof item === 'object') {
         const obj = item as any;
-        if (obj.password && obj.key) keys.add(obj.key);
+        if ((obj.password || obj.type === 'cookies') && obj.key) keys.add(obj.key);
         if (obj.on) walk(obj.on);
         if (obj.off) walk(obj.off);
       }
@@ -106,16 +107,32 @@ export class TasksController {
   }
 
   @Post('tasks')
-  async createTask(@Body() body: { site?: string; config?: Record<string, unknown> }) {
+  async createTask(@Body() body: { site?: string; id?: string; interval?: number; config?: Record<string, unknown>; login?: { cookies?: string } }) {
     if (!body.site) throw new BadRequestException('site required');
     const configData = body.config || {};
 
-    const interval = parseTaskInterval(configData.interval, 1800);
+    const interval = parseTaskInterval(body.interval, 1800);
     if (interval === null) throw new BadRequestException('interval must be at least 600 seconds');
-    configData.interval = interval;
 
+    let taskId: string | undefined;
     try {
-      const taskId = this.store.generateTaskId();
+      // `id` carries a pre-generated task id from a QR login session so the
+      // browser context created during scanning is reused by the task.
+      if (body.id) {
+        if (await this.store.getTask(body.id)) throw new BadRequestException('task id already exists');
+        taskId = body.id;
+      } else {
+        taskId = this.store.generateTaskId();
+      }
+
+      // Manual cookie login: cookies are the login state and go straight into
+      // the task's BrowserContext (never into config).
+      if (body.login?.cookies) {
+        await this.runner.applyLoginCookies(body.site, taskId, body.login.cookies);
+      }
+
+      // addTask doubles as the login verification hook — a task is only
+      // created once the provider confirms the login state.
       const { name } = await this.runner.addTask(body.site, configData, taskId);
 
       await this.store.addTask({
@@ -132,8 +149,52 @@ export class TasksController {
       const reg = this.registry.getSite(body.site);
       return maskTaskConfig(created!, reg?.manifest?.config);
     } catch (err) {
+      // A failed create must not leave login state behind for the unused id.
+      if (taskId) await this.runner.cleanupIfUncreated(body.site!, taskId).catch(() => { });
       throw new BadRequestException((err as Error).message);
     }
+  }
+
+  /** Start a QR login session; returns the pre-generated task id and first QR image. */
+  @Post('tasks/qrcode/start')
+  async startQrcode(@Body() body: { site?: string; taskId?: string; config?: Record<string, unknown> }) {
+    if (!body.site) throw new BadRequestException('site required');
+    const taskId = body.taskId || this.store.generateTaskId();
+    try {
+      const { image } = await this.runner.getQrcode(body.site, taskId, body.config || {});
+      return { taskId, image };
+    } catch (err) {
+      throw new BadRequestException((err as Error).message);
+    }
+  }
+
+  /** Cancel an ongoing QR login session. */
+  @Post('tasks/qrcode/cancel')
+  async cancelQrcode(@Body() body: { site?: string; taskId?: string }) {
+    if (!body.site || !body.taskId) throw new BadRequestException('site and taskId required');
+    await this.runner.cancelQrcode(body.site, body.taskId, {});
+    return { ok: true };
+  }
+
+  /**
+   * Re-login for a task: write cookies into its BrowserContext and/or update
+   * credentials, verify the login through the provider's addTask, then clear
+   * the login-expired state and resume scheduling.
+   */
+  @Post('tasks/:id/login')
+  async loginTask(@Param('id') id: string, @Body() body: { cookies?: string; config?: Record<string, unknown> }) {
+    const task = await this.store.getTask(id);
+    if (!task) throw new NotFoundException('Task not found');
+    try {
+      await this.runner.loginTask(id, { cookies: body.cookies, config: body.config });
+    } catch (err) {
+      return { ok: false, error: (err as Error).message };
+    }
+    await this.store.addLog(id, 'info', 'Login refreshed');
+    const updated = await this.store.getTask(id);
+    await this.scheduler.rescheduleTask(id);
+    const reg = this.registry.getSite(task.site);
+    return { ok: true, task: maskTaskConfig(updated!, reg?.manifest?.config) };
   }
 
   @Put('tasks/:id')
@@ -145,6 +206,12 @@ export class TasksController {
       const interval = parseTaskInterval(body.interval, 1800);
       if (interval === null) throw new BadRequestException('interval must be at least 600 seconds');
       body.interval = interval;
+    }
+
+    // The editable task name lives in config.taskName (provider config item);
+    // keep the task row's display name in sync with it.
+    if (body.config && typeof body.config.taskName === 'string') {
+      body.name = body.config.taskName;
     }
 
     // Restore password fields that frontend sent as empty (masked) values
@@ -194,6 +261,11 @@ export class TasksController {
 
   @Post('tasks/:id/run')
   async runTask(@Param('id') id: string) {
+    const task = await this.store.getTask(id);
+    if (!task) throw new NotFoundException('Task not found');
+    if (task.last_state === TaskState.LoginExpired) {
+      throw new BadRequestException('login expired');
+    }
     if (this.runner.isRunning(id)) {
       await this.store.addLog(id, 'warn', 'Duplicate run ignored, task already running');
       return { error: 'error.task_running', statusCode: 409 };

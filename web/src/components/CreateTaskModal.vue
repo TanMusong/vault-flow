@@ -26,8 +26,35 @@
                 <label>{{ t('task.interval') }}</label>
                 <input type="number" v-model.number="interval" min="60" step="60">
               </div>
-              <template v-if="selectedSite.config && selectedSite.config.length > 0">
-                <template v-for="item in selectedSite.config" :key="item.key">
+              <!-- Login section: cookies live in the BrowserContext, never in config -->
+              <div v-if="cookiesItem" class="field login-section">
+                <label>{{ getLocalizedName(cookiesItem.name) }}</label>
+                <div v-if="cookiesItem.qrcode && qrState !== 'idle'" class="qr-panel">
+                  <div v-if="qrState === 'loading'" class="qr-loading">
+                    <i class="fa-solid fa-spinner fa-spin"></i>
+                    <span>{{ t('qrcode.loading') }}</span>
+                  </div>
+                  <div v-else class="qr-frame">
+                    <img :src="qrImage" class="qr-img" alt="QR code">
+                    <div v-if="qrState === 'scanned'" class="qr-scanned">
+                      <i class="fa-solid fa-check"></i> {{ t('qrcode.scanned') }}
+                    </div>
+                  </div>
+                  <a class="qr-back" @click="cancelQr(true)">{{ t('qrcode.back') }}</a>
+                </div>
+                <div v-else>
+                  <div class="cookies-row">
+                    <textarea v-if="cookiesItem.type === 'textarea'" v-model="loginCookies" rows="3" :placeholder="cookiesItem.placeholder ? getLocalizedName(cookiesItem.placeholder) : ''"></textarea>
+                    <input v-else type="password" v-model="loginCookies" :placeholder="cookiesItem.placeholder ? getLocalizedName(cookiesItem.placeholder) : ''">
+                    <button v-if="cookiesItem.qrcode" type="button" class="qr-btn" :title="t('qrcode.login_hint')" @click="startQr({ ...providerConfig })">
+                      <i class="fa-solid fa-qrcode"></i>
+                    </button>
+                  </div>
+                  <div v-if="qrError" class="field-error">{{ qrError }}</div>
+                </div>
+              </div>
+              <template v-if="configItems.length > 0">
+                <template v-for="item in configItems" :key="item.key">
                   <!-- text -->
                   <div v-if="item.type === 'text'" class="field">
                     <label>{{ getLocalizedName(item.name) }}</label>
@@ -129,7 +156,7 @@
       <div class="modal-footer">
         <div v-if="errorMsg" class="modal-error">{{ errorMsg }}</div>
         <button class="btn btn-ghost" @click="$emit('close')">{{ t('btn.cancel') }}</button>
-        <button class="btn btn-primary" :disabled="!selectedSite || submitting" @click="submit">
+        <button class="btn btn-primary" :disabled="!selectedSite || submitting || loginRequired" @click="submit">
           {{ submitting ? t('modal.creating') : t('modal.create') }}
         </button>
       </div>
@@ -138,8 +165,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, watch } from 'vue';
+import { ref, reactive, computed, watch } from 'vue';
 import { t, getLocale } from '../locales/index';
+import { useQrcodeLogin, isCookiesItem } from '../composables/useQrcode';
 
 interface ConfigItem {
   key: string;
@@ -148,6 +176,8 @@ interface ConfigItem {
   placeholder?: string | Record<string, string>;
   default?: any;
   immutable?: boolean;
+  password?: boolean;
+  qrcode?: boolean;
   values?: { key: string; name: string | Record<string, string> }[];
   on?: ConfigItem[];
   off?: ConfigItem[];
@@ -170,6 +200,27 @@ const providerConfig = reactive<Record<string, any>>({});
 const interval = ref(1800);
 const errorMsg = ref('');
 
+// ─── Login section (cookies go into the BrowserContext, not config) ───
+// One session per dialog; the pre-generated task id is reused across retries so
+// the browser context created during scanning is kept for the created task.
+const qrTaskId = ref<string | null>(null);
+const loginCookies = ref('');
+const cookiesFromQr = ref(false);
+
+const cookiesItem = computed(() => (selectedSite.value?.config || []).find(isCookiesItem) || null);
+const configItems = computed(() => (selectedSite.value?.config || []).filter(item => !isCookiesItem(item)));
+const loginRequired = computed(() => !!cookiesItem.value && !cookiesFromQr.value && !loginCookies.value.trim());
+
+const { qrState, qrImage, qrError, startQr, cancelQr } = useQrcodeLogin({
+  getSite: () => selectedSite.value?.id || null,
+  getTaskId: () => qrTaskId.value,
+  onTaskId: (id) => { qrTaskId.value = id; },
+  onSuccess: (cookies) => {
+    if (cookies) loginCookies.value = cookies;
+    cookiesFromQr.value = true;
+  },
+});
+
 function getLocalizedName(name: string | Record<string, string>): string {
   if (typeof name === 'string') return name;
   const locale = getLocale();
@@ -179,17 +230,9 @@ function getLocalizedName(name: string | Record<string, string>): string {
   return Object.values(name)[0] || '';
 }
 
-function selectSite(site: Site) {
-  selectedSite.value = site;
-  errorMsg.value = '';
-  Object.keys(providerConfig).forEach(key => delete providerConfig[key]);
-  if (site.config) {
-    initConfigItems(site.config);
-  }
-}
-
 function initConfigItems(items: ConfigItem[]) {
   for (const item of items) {
+    if (isCookiesItem(item)) continue;
     if (item.default !== undefined) {
       providerConfig[item.key] = item.default;
     } else if (item.type === 'checkbox') {
@@ -215,10 +258,14 @@ async function submit() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         site: selectedSite.value.id,
-        config: {
-          interval: interval.value,
-          ...providerConfig,
-        },
+        // Reuse the pre-generated id from the QR session so the login state
+        // captured during scanning is bound to the created task.
+        id: qrTaskId.value || undefined,
+        interval: interval.value,
+        config: { ...providerConfig },
+        login: !cookiesFromQr.value && loginCookies.value.trim()
+          ? { cookies: loginCookies.value.trim() }
+          : undefined,
       }),
     });
     if (res.ok) {
@@ -235,6 +282,22 @@ async function submit() {
   }
 }
 
+function selectSite(site: Site) {
+  if (selectedSite.value && selectedSite.value.id !== site.id) {
+    void cancelQr(false);
+    // The pre-generated id belongs to the previous site's session.
+    qrTaskId.value = null;
+  }
+  selectedSite.value = site;
+  errorMsg.value = '';
+  loginCookies.value = '';
+  cookiesFromQr.value = false;
+  Object.keys(providerConfig).forEach(key => delete providerConfig[key]);
+  if (site.config) {
+    initConfigItems(site.config);
+  }
+}
+
 watch(() => props.visible, (v) => {
   if (v) {
     fetch('/api/providers').then(r => r.json()).then(data => {
@@ -242,6 +305,16 @@ watch(() => props.visible, (v) => {
     });
     selectedSite.value = null;
     Object.keys(providerConfig).forEach(key => delete providerConfig[key]);
+    loginCookies.value = '';
+    cookiesFromQr.value = false;
+    void cancelQr(true);
+  } else {
+    // Dialog closed without creating: drop the whole QR session and its
+    // browser state (server-side cleanup is conditional on task existence).
+    void cancelQr(false);
+    qrTaskId.value = null;
+    loginCookies.value = '';
+    cookiesFromQr.value = false;
   }
 });
 </script>
@@ -357,6 +430,30 @@ watch(() => props.visible, (v) => {
   outline: none;
 }
 .field textarea { font-family: monospace; resize: vertical; }
+
+/* cookies field + QR login */
+.cookies-row { display: flex; gap: 8px; align-items: stretch; }
+.cookies-row input { flex: 1; }
+.qr-btn {
+  width: 38px; flex-shrink: 0;
+  background: #0b0d10; border: 1px solid #282828; border-radius: 8px;
+  color: #95989e; cursor: pointer; font-size: 15px;
+  display: flex; align-items: center; justify-content: center;
+}
+.qr-btn:hover { color: #3175f0; border-color: #3175f0; }
+.qr-panel { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 8px 0; }
+.qr-loading { display: flex; align-items: center; gap: 8px; color: #95989e; font-size: 13px; padding: 16px 0; }
+.qr-frame { position: relative; }
+.qr-img { width: 178px; height: 178px; border-radius: 8px; background: #fff; }
+.qr-scanned {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  background: rgba(20,23,27,0.82); color: #4caf50; font-size: 13px;
+  border-radius: 8px;
+}
+.qr-back { font-size: 12px; color: #3175f0; cursor: pointer; }
+.qr-back:hover { text-decoration: underline; }
+.field-error { color: #f44336; font-size: 12px; margin-top: 4px; }
 .field input:focus, .field textarea:focus, .field select:focus { border-color: #3175f0; }
 .field select {
   width: 100%;
