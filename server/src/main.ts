@@ -9,11 +9,12 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import type { Request, Response, NextFunction } from 'express';
 import { AppModule } from './app.module';
 import { beginStep, completeStep, markReady, markError, isReady, getInitStatus, setSetupRequired } from './init-status';
-import { init as initStore, getTasks, fixStaleDownloading, resetStaleRunStates } from './db/store';
+import { init as initStore, getTasks, fixStaleDownloading, resetStaleRunStates, setCorruptionListener } from './db/store';
 import { init as initRegistry } from './browser/registry';
-import { startAll as startScheduler } from './scheduler/scheduler';
+import { startAll as startScheduler, stopAll as stopScheduler } from './scheduler/scheduler';
 import { resolvePaths, setActivePaths, getActivePaths, setInstallRoot } from './config/paths';
 import { registerStartupHook, triggerStartup } from './config/setup';
+import * as duck from './db/duck';
 import { VersionCheckService } from './provider/version-check.service';
 import { CoreVersionCheckService } from './provider/core-version-check.service';
 
@@ -187,6 +188,14 @@ async function runStartupSequence(app: NestExpressApplication): Promise<void> {
 	try {
 		persistApiToken();
 		setSetupRequired(false);
+		// Runtime corruption (torn blocks after an unclean shutdown) makes every
+		// store write fail — stop the scheduler instead of queueing endless
+		// broken download work, and surface the state as an init error.
+		setCorruptionListener((message) => {
+			stopScheduler();
+			markError(`数据库文件损坏，已停止任务调度。请按启动日志中的指引恢复数据文件。(${message})`);
+			console.error('[store] Database corruption detected at runtime — scheduler stopped');
+		});
 		beginStep('database');
 		await initStore();
 		const tasks = await getTasks();
@@ -240,7 +249,9 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 	const staticDir = options.staticDir ?? path.join(__dirname, '..', '..', 'web', 'dist');
 
 	const app = await NestFactory.create<NestExpressApplication>(AppModule);
-	app.enableShutdownHooks();
+	// Signal handling is owned by startServer() below (a shared idempotent
+	// close). Nest's enableShutdownHooks would install a second SIGTERM handler
+	// racing us into app.close() and can abort the shutdown hooks midway.
 	const expressApp = app.getHttpAdapter().getInstance();
 
 	if (options.installRoot) {
@@ -326,11 +337,67 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 		triggerStartup();
 	}
 
-	const close = async (): Promise<void> => {
-		await app.close().catch(() => undefined);
-		running = null;
+	let closePromise: Promise<void> | null = null;
+	const close = (): Promise<void> => {
+		if (!closePromise) {
+			syncLog('[shutdown] app.close() starting');
+			// Nest 11 closes the HTTP server in dispose() BEFORE the shutdown
+			// hooks, and server.close() can stall on lingering sockets (idle
+			// keep-alive/SSE). Force-drop them so close() can finish.
+			try {
+				const httpServer = app.getHttpServer() as { closeIdleConnections?: () => void; closeAllConnections?: () => void };
+				httpServer.closeIdleConnections?.();
+				httpServer.closeAllConnections?.();
+			} catch { /* adapter without a server */ }
+			closePromise = app.close()
+				.then(() => {
+					syncLog('[shutdown] app.close() resolved');
+				})
+				.catch((err) => {
+					syncLog(`[shutdown] app.close() failed: ${(err as Error).message || err}`);
+				})
+				.finally(() => {
+					running = null;
+				});
+		}
+		return closePromise;
 	};
 	running = { app, close };
+
+	// Container stop sends SIGTERM to PID 1. The database flush is done HERE,
+	// first and synchronously-logged: app.close() may stall draining keep-alive
+	// or SSE connections and must never delay the DuckDB close past the kill
+	// deadline (a torn write corrupts the file). The hard bound stays below
+	// the stop grace period (10s by default).
+	const syncLog = (line: string): void => {
+		try { fs.writeSync(1, line + '\n'); } catch { /* stdout closed */ }
+	};
+	for (const signal of ['SIGTERM', 'SIGINT'] as const) {
+		process.once(signal, () => {
+			syncLog(`[shutdown] ${signal} received`);
+			const forceExit = setTimeout(() => process.exit(0), 8000);
+			void (async () => {
+				try {
+					stopScheduler();
+					await Promise.race([duck.drain(), new Promise((r) => setTimeout(r, 5000))]);
+					duck.close();
+					syncLog('[shutdown] database flushed and closed');
+					// Best-effort tail (module + browser teardown): bounded so a
+					// short container stop grace still gets a clean exit.
+					await Promise.race([stopServer(), new Promise((r) => setTimeout(r, 2000))]);
+					syncLog('[shutdown] cleanup finished');
+				} catch (err) {
+					syncLog(`[shutdown] cleanup failed: ${(err as Error).message || err}`);
+				} finally {
+					clearTimeout(forceExit);
+					// process.exit can drop pending stdout writes when stdout is a
+					// pipe (container logging) — give them a beat to drain first.
+					setTimeout(() => process.exit(0), 150);
+				}
+			})();
+		});
+	}
+
 	return { port, token: getApiToken(), close };
 }
 

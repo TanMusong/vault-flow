@@ -135,5 +135,10 @@ app.on('before-quit', (event) => {
 	if (quitting) return;
 	event.preventDefault();
 	quitting = true;
-	void stopServer().finally(() => app.quit());
+	// Bound the close so a stalled server teardown can never block quitting.
+	const forceQuit = setTimeout(() => app.quit(), 5000);
+	void stopServer().finally(() => {
+		clearTimeout(forceQuit);
+		app.quit();
+	});
 });

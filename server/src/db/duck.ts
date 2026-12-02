@@ -59,8 +59,14 @@ export async function open(dbPath: string): Promise<void> {
 }
 
 export function close(): void {
-	conn?.closeSync();
-	instance?.closeSync();
+	// Close must never throw: on a corrupt file the shutdown checkpoint can
+	// fail, and swallowing that still releases the handle for the next start.
+	try {
+		conn?.closeSync();
+		instance?.closeSync();
+	} catch (err) {
+		console.error('[duck] close failed:', err);
+	}
 	conn = null;
 	instance = null;
 }
