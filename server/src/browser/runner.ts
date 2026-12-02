@@ -1,9 +1,10 @@
 import { getSite } from './registry';
 import { getBrowserContext, removeBrowserContext, saveBrowserStates } from './context-manager';
+import { download as runDownload } from './downloader';
 import * as store from '../db/store';
 import type { TaskResult } from '../types';
 import { TaskState } from '../types';
-import type { ProviderContext, TaskConfig, DownloadData, DownloadFile } from '@vault-flow/provider-api';
+import type { ProviderContext, TaskConfig, DownloadEvent } from '@vault-flow/provider-api';
 import { config } from '../config/manager';
 import { getLocale } from '../config/manager';
 import { events } from '../events';
@@ -18,6 +19,8 @@ function isRunning(taskId: string): boolean { return runningTasks.has(taskId); }
 function getRunningCount(): number { return runningTasks.size; }
 
 function createProviderContext(taskId: string, cfg: TaskConfig, site: string): ProviderContext {
+	// Per-run download event listeners (ctx.onDownloadEvent subscriptions).
+	const downloadListeners = new Set<(event: DownloadEvent) => void>();
 	return {
 		taskId,
 		config: cfg,
@@ -33,16 +36,16 @@ function createProviderContext(taskId: string, cfg: TaskConfig, site: string): P
 			keys: () => providerStorage.keys(taskId),
 			clear: () => providerStorage.clear(taskId),
 		},
-		addDownloadRecord: (data: DownloadData) => {
-			store.addDownload(taskId, data);
-			try { events.emitDownloadAdded(taskId, data); } catch { /* SSE serialization errors must not kill the task */ }
-		},
-		updateDownloadRecord: (postId: string, data: { state?: number; stateMessage?: string; files?: DownloadFile[] }) => {
-			store.updateDownload(taskId, postId, data);
-			try { events.emitDownloadProgress(taskId, postId, data.files || [], data.state); } catch { /* ignore */ }
-		},
-		emitDownloadProgress: (postId: string, files: DownloadFile[]) => {
-			try { events.emitDownloadProgress(taskId, postId, files); } catch { /* ignore */ }
+		// The core executes downloads (bounded concurrency, retries, records);
+		// providers only describe what to download and observe the events.
+		download: (request) => runDownload(taskId, request, (event) => {
+			for (const listener of [...downloadListeners]) {
+				try { listener(event); } catch { /* listener errors must not kill downloads */ }
+			}
+		}),
+		onDownloadEvent: (handler) => {
+			downloadListeners.add(handler);
+			return () => downloadListeners.delete(handler);
 		},
 		emitTaskProgress: (processed: number, total: number) => {
 			try { events.emitTaskProgress(taskId, processed, total); } catch { /* ignore */ }

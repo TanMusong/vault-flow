@@ -11,6 +11,8 @@ interface Config {
 	readonly databaseDir: string;
 	readonly providerDir: string;
 	readonly maxRunningTasks: number;
+	/** Global concurrent file downloads (files beyond this wait in queue) */
+	readonly maxConcurrentDownloads: number;
 }
 
 // The three directories come from first-run setup (env > config file, see
@@ -20,7 +22,8 @@ const config: Config = {
 	get downloadDir(): string { return requireActivePaths().downloadDir; },
 	get databaseDir(): string { return requireActivePaths().dataDir; },
 	get providerDir(): string { return requireActivePaths().providerDir; },
-	get maxRunningTasks(): number { return parseInt(process.env.MAX_RUNNING_TASKS || '', 10) || 2; }
+	get maxRunningTasks(): number { return parseInt(process.env.MAX_RUNNING_TASKS || '', 10) || 2; },
+	get maxConcurrentDownloads(): number { return parseInt(process.env.MAX_CONCURRENT_DOWNLOADS || '', 10) || 5; }
 };
 
 interface GlobalConfig {
