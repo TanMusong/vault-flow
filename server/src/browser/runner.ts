@@ -65,7 +65,10 @@ function createProviderContext(taskId: string, cfg: TaskConfig, site: string): P
 			existsSync: (p: string) => fs.existsSync(p),
 			mkdirSync: (p: string, opts?: { recursive?: boolean }) => fs.mkdirSync(p, opts),
 			readFileSync: (p: string) => fs.readFileSync(p, 'utf-8'),
-			writeFileSync: (p: string, data: string) => fs.writeFileSync(p, data, 'utf-8'),
+			// Binary-safe: encoding is ignored for Uint8Array data, so providers
+			// can stream media chunks to disk without buffering whole files.
+			writeFileSync: (p: string, data: string | Uint8Array) => fs.writeFileSync(p, data),
+			appendFileSync: (p: string, data: string | Uint8Array) => fs.appendFileSync(p, data),
 		},
 		path: {
 			join: (...paths: string[]) => path.join(...paths),
