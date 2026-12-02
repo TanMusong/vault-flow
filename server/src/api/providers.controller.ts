@@ -118,18 +118,26 @@ export class ProvidersController {
       throw new BadRequestException('No version URL configured for this provider');
     }
 
-    // Fetch version info
-    const versionInfo = await this.fetchVersionInfo(versionUrl);
-    if (!versionInfo || !versionInfo.url) {
-      throw new BadRequestException('Failed to fetch version info');
+    // Persist the in-progress state BEFORE the slow network work: a page
+    // refresh right after clicking install must still show the progress UI.
+    installState.setInstallState(id, { phase: 'installing', progress: 0, startedAt: new Date().toISOString() });
+    try {
+      // Fetch version info
+      const versionInfo = await this.fetchVersionInfo(versionUrl);
+      if (!versionInfo || !versionInfo.url) {
+        throw new BadRequestException('Failed to fetch version info');
+      }
+
+      // Download and install
+      await this.downloadAndInstall(id, versionInfo.url, 'installing');
+
+      this.store.addSystemLog('info', `Provider ${id} installed (v${versionInfo.version})`);
+
+      return { success: true, provider: { id, name: registered.manifest.name, version: versionInfo.version } };
+    } catch (err) {
+      installState.clearInstallState(id);
+      throw err;
     }
-
-    // Download and install
-    await this.downloadAndInstall(id, versionInfo.url, 'installing');
-
-    this.store.addSystemLog('info', `Provider ${id} installed (v${versionInfo.version})`);
-
-    return { success: true, provider: { id, name: registered.manifest.name, version: versionInfo.version } };
   }
 
   /**
@@ -143,7 +151,14 @@ export class ProvidersController {
       throw new BadRequestException('No update available');
     }
 
-    await this.downloadAndInstall(id, updateInfo.updateUrl, 'updating');
+    // Persist the in-progress state up front — same reason as installProvider.
+    installState.setInstallState(id, { phase: 'updating', progress: 0, startedAt: new Date().toISOString() });
+    try {
+      await this.downloadAndInstall(id, updateInfo.updateUrl, 'updating');
+    } catch (err) {
+      installState.clearInstallState(id);
+      throw err;
+    }
 
     this.versionCheck.clearUpdate(id);
     this.store.addSystemLog('info', `Provider ${id} updated to v${updateInfo.latestVersion}`);

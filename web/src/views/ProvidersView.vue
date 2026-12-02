@@ -109,6 +109,9 @@ const confirmChanges = ref<string[]>([]);
 const confirmAction = ref<(() => void) | null>(null);
 const downloadingId = ref<string | null>(null);
 const downloadProgress = ref(0);
+// True while this page's own install/update request is in flight — the
+// polling cleanup must not clear the progress UI during it.
+const installInFlight = ref(false);
 
 let eventSource: EventSource | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -153,14 +156,17 @@ async function fetchProviders() {
     const res = await fetch('/api/providers');
     if (res.ok) {
       providers.value = await res.json();
-      // Restore the progress UI for an install that is still running on the
-      // server (e.g. after a page refresh mid-install).
-      if (!downloadingId.value) {
-        const active = providers.value.find(p => p.install);
-        if (active?.install) {
-          downloadingId.value = active.id;
+      // Server-authoritative install state: restore after a page refresh,
+      // keep the percent in sync on every fetch, and clear the progress UI
+      // only when the server no longer reports an active install.
+      const active = providers.value.find(p => p.install);
+      if (active?.install) {
+        if (!downloadingId.value) downloadingId.value = active.id;
+        if (active.id === downloadingId.value) {
           downloadProgress.value = active.install.progress;
         }
+      } else if (downloadingId.value && !installInFlight.value) {
+        downloadingId.value = null;
       }
     }
   } catch (e) {
@@ -180,6 +186,7 @@ async function handleInstall(provider: Provider) {
 
 async function doInstall(provider: Provider) {
   showConfirm.value = false;
+  installInFlight.value = true;
   downloadingId.value = provider.id;
   downloadProgress.value = 0;
 
@@ -194,6 +201,7 @@ async function doInstall(provider: Provider) {
     errorMsg.value = (e as Error).message;
     setTimeout(() => { errorMsg.value = ''; }, 5000);
   } finally {
+    installInFlight.value = false;
     downloadingId.value = null;
   }
 }
@@ -235,6 +243,7 @@ function handleUpdate(provider: Provider) {
 
 async function doUpdate(provider: Provider) {
   showConfirm.value = false;
+  installInFlight.value = true;
   downloadingId.value = provider.id;
   downloadProgress.value = 0;
 
@@ -250,6 +259,7 @@ async function doUpdate(provider: Provider) {
     errorMsg.value = (e as Error).message;
     setTimeout(() => { errorMsg.value = ''; }, 5000);
   } finally {
+    installInFlight.value = false;
     downloadingId.value = null;
   }
 }
