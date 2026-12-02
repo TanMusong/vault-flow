@@ -151,7 +151,7 @@ import MarqueeLine from '../components/MarqueeLine.vue';
 const router = useRouter();
 
 interface Stat { total: number; enabled: number; running: number; completed: number; totalSize: string }
-interface Task { id: string; name: string; site: string; paused: boolean; next_run: string; last_state: number; run_state: number; interval: number; downloadCount: number; _progress?: string; _nextRun?: number }
+interface Task { id: string; name: string; site: string; paused: boolean; next_run: string; last_state: number; run_state: number; interval: number; downloadCount: number; _progress?: string; _nextRun?: number; progress?: { processed: number; total: number } | null }
 interface Download { id: string; taskId: string; taskName: string; taskSite: string; author: string; desc: string; state: number; files: { type: string; fileSize: number }[]; created_at: string }
 
 const statsLoading = ref(true);
@@ -288,10 +288,12 @@ async function refresh() {
       fetch('/api/providers'),
     ]);
     stats.value = await statsRes.json();
-    const oldProgress: Record<string, string> = {};
-    for (const t of tasks.value) { if (t._progress) oldProgress[t.id] = t._progress; }
     tasks.value = await tasksRes.json();
-    for (const t of tasks.value) { if (oldProgress[t.id]) t._progress = oldProgress[t.id]; }
+    // Run progress is server-authoritative — restores the bar after a page
+    // refresh instead of waiting for the next SSE progress event.
+    for (const t of tasks.value) {
+      if (t.progress) t._progress = t.progress.processed + '/' + t.progress.total;
+    }
     downloads.value = await dlRes.json();
     const providers = await providersRes.json();
     const map: Record<string, string | Record<string, string>> = {};

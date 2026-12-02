@@ -535,6 +535,10 @@ async function loadTask() {
       fetch('/api/providers'),
     ]);
     if (taskRes.ok) task.value = await taskRes.json();
+    // Run progress is server-authoritative — restores after a page refresh.
+    if (task.value?.progress) {
+      task.value._progress = task.value.progress.processed + '/' + task.value.progress.total;
+    }
     const providers = await providersRes.json();
     const map: Record<string, any> = {};
     for (const p of providers) { map[p.id] = p; }

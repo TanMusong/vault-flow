@@ -14,9 +14,15 @@ import { providerStorage } from '../provider/provider-storage.service';
 import fs from 'fs';
 import path from 'path';
 const runningTasks = new Set<string>();
+// In-memory run progress (processed/total) so refreshed pages can restore it
+// from the task API instead of waiting for the next SSE progress event.
+const taskProgress = new Map<string, { processed: number; total: number }>();
 
 function isRunning(taskId: string): boolean { return runningTasks.has(taskId); }
 function getRunningCount(): number { return runningTasks.size; }
+function getTaskProgress(taskId: string): { processed: number; total: number } | null {
+	return taskProgress.get(taskId) ?? null;
+}
 
 function createProviderContext(taskId: string, cfg: TaskConfig, site: string): ProviderContext {
 	// Per-run download event listeners (ctx.onDownloadEvent subscriptions).
@@ -48,6 +54,7 @@ function createProviderContext(taskId: string, cfg: TaskConfig, site: string): P
 			return () => downloadListeners.delete(handler);
 		},
 		emitTaskProgress: (processed: number, total: number) => {
+			taskProgress.set(taskId, { processed, total });
 			try { events.emitTaskProgress(taskId, processed, total); } catch { /* ignore */ }
 		},
 		emitQrcodeUpdate: (image: string) => {
@@ -126,6 +133,7 @@ async function runTask(taskId: string): Promise<TaskResult> {
 		// Persist any browser login state touched by the task before releasing the slot.
 		await saveBrowserStates().catch(() => { });
 		runningTasks.delete(taskId);
+		taskProgress.delete(taskId);
 	}
 }
 
@@ -261,4 +269,4 @@ async function cancelQrcode(siteId: string, taskId: string, cfg: TaskConfig): Pr
 	await cleanupIfUncreated(siteId, taskId);
 }
 
-export { runTask, addTask, deleteTask, updateTaskConfig, getQrcode, cancelQrcode, applyLoginCookies, loginTask, cleanupIfUncreated, isRunning, getRunningCount };
+export { runTask, addTask, deleteTask, updateTaskConfig, getQrcode, cancelQrcode, applyLoginCookies, loginTask, cleanupIfUncreated, isRunning, getRunningCount, getTaskProgress };

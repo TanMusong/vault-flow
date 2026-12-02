@@ -99,10 +99,12 @@ async function refresh() {
       fetch('/api/tasks/all'),
       fetch('/api/providers'),
     ]);
-    const oldProgress: Record<string, string> = {};
-    for (const t of tasks.value) { if (t._progress) oldProgress[t.id] = t._progress; }
     tasks.value = await tasksRes.json();
-    for (const t of tasks.value) { if (oldProgress[t.id]) t._progress = oldProgress[t.id]; }
+    // Run progress is server-authoritative — restores the bar after a page
+    // refresh instead of waiting for the next SSE progress event.
+    for (const t of tasks.value) {
+      if (t.progress) t._progress = t.progress.processed + '/' + t.progress.total;
+    }
     const providers = await providersRes.json();
     const map: Record<string, string | Record<string, string>> = {};
     for (const p of providers) { map[p.id] = p.site; }

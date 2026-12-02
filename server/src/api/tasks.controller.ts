@@ -59,7 +59,7 @@ export class TasksController {
     const tasks = await this.store.getTasks();
     return tasks.map(t => {
       const reg = this.registry.getSite(t.site);
-      return maskTaskConfig(t, reg?.manifest?.config);
+      return { ...maskTaskConfig(t, reg?.manifest?.config), progress: this.runner.getTaskProgress(t.id) };
     });
   }
 
@@ -76,7 +76,7 @@ export class TasksController {
     });
     return tasks.map(t => {
       const reg = this.registry.getSite(t.site);
-      return maskTaskConfig(t, reg?.manifest?.config);
+      return { ...maskTaskConfig(t, reg?.manifest?.config), progress: this.runner.getTaskProgress(t.id) };
     });
   }
 
@@ -94,7 +94,7 @@ export class TasksController {
     });
     return tasks.slice(0, 4).map(t => {
       const reg = this.registry.getSite(t.site);
-      return maskTaskConfig(t, reg?.manifest?.config);
+      return { ...maskTaskConfig(t, reg?.manifest?.config), progress: this.runner.getTaskProgress(t.id) };
     });
   }
 
@@ -103,7 +103,7 @@ export class TasksController {
     const task = await this.store.getTask(id);
     if (!task) throw new NotFoundException('Task not found');
     const registered = this.registry.getSite(task.site);
-    return maskTaskConfig(task, registered?.manifest?.config);
+    return { ...maskTaskConfig(task, registered?.manifest?.config), progress: this.runner.getTaskProgress(task.id) };
   }
 
   @Post('tasks')
