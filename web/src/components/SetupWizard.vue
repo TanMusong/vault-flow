@@ -7,25 +7,22 @@
         <span class="setup-brand-flow">Flow</span>
       </div>
       <h1 class="setup-title">{{ t('setup.title') }}</h1>
-      <p class="setup-desc">{{ t('setup.desc') }}</p>
+      <p class="setup-desc">{{ downloadOnly ? t('setup.desc_download_only') : t('setup.desc') }}</p>
 
-      <div class="field">
+      <div class="field" v-if="!fields.dataDir?.fixed">
         <label for="setup-data-dir">{{ t('setup.data_dir') }}</label>
         <input id="setup-data-dir" v-model="dataDir" type="text" :disabled="isLocked('dataDir') || submitting" spellcheck="false">
         <div class="field-hint" v-if="fields.dataDir?.fromEnv">{{ t('setup.env_locked') }}</div>
-        <div class="field-hint" v-else-if="fields.dataDir?.fixed">{{ t('setup.fixed_install') }}</div>
       </div>
-      <div class="field">
+      <div class="field" v-if="!fields.providerDir?.fixed">
         <label for="setup-provider-dir">{{ t('setup.provider_dir') }}</label>
         <input id="setup-provider-dir" v-model="providerDir" type="text" :disabled="isLocked('providerDir') || submitting" spellcheck="false">
         <div class="field-hint" v-if="fields.providerDir?.fromEnv">{{ t('setup.env_locked') }}</div>
-        <div class="field-hint" v-else-if="fields.providerDir?.fixed">{{ t('setup.fixed_install') }}</div>
       </div>
       <div class="field">
         <label for="setup-download-dir">{{ t('setup.download_dir') }}</label>
         <input id="setup-download-dir" v-model="downloadDir" type="text" :disabled="isLocked('downloadDir') || submitting" spellcheck="false">
         <div class="field-hint" v-if="fields.downloadDir?.fromEnv">{{ t('setup.env_locked') }}</div>
-        <div class="field-hint" v-else-if="fields.downloadDir?.fixed">{{ t('setup.fixed_install') }}</div>
       </div>
 
       <div class="setup-error" v-if="error">{{ error }}</div>
@@ -38,7 +35,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { t } from '../locales/index';
 
 interface PathField { value: string; fromEnv: boolean; fixed?: boolean }
@@ -55,6 +52,10 @@ const providerDir = ref('');
 const downloadDir = ref('');
 const submitting = ref(false);
 const error = ref('');
+
+// Desktop (install-root) mode: data/provider are pinned to the app directory —
+// they are neither editable nor shown; only the download directory is asked.
+const downloadOnly = computed(() => Boolean(fields.value.dataDir?.fixed && fields.value.providerDir?.fixed));
 
 function isLocked(key: keyof SetupState['fields']): boolean {
   return Boolean(fields.value[key]?.fromEnv || fields.value[key]?.fixed);
