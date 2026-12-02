@@ -69,6 +69,58 @@ CREATE TABLE IF NOT EXISTS stats (
 );
 `;
 
+// ─── Corruption reporting ───────────────────────────────────────────
+//
+// A torn write (SIGKILL mid-commit, unreliable fsync on shared folders)
+// leaves checksum-invalid blocks behind. Once that happens every write to
+// the table fails — so besides logging, the listener lets the startup
+// sequence stop the scheduler instead of queueing endless broken work.
+
+type CorruptionListener = (message: string) => void;
+let corruptionListener: CorruptionListener | null = null;
+
+function setCorruptionListener(fn: CorruptionListener): void {
+	corruptionListener = fn;
+}
+
+function reportWriteFailure(op: string, err: unknown): void {
+	const message = (err as Error)?.message || String(err);
+	console.error(`[store] ${op} failed:`, err);
+	if (/corrupt|checksum/i.test(message)) corruptionListener?.(message);
+}
+
+/**
+ * Read every column of every table once so corrupt storage blocks surface at
+ * startup. A bare `COUNT(*)` is answered from DuckDB metadata and would walk
+ * straight past a torn block, leaving the app "running" while every write
+ * fails (the exact zombie state seen in production).
+ */
+async function verifyDatabaseIntegrity(): Promise<void> {
+	const columns: Record<string, string[]> = {
+		tasks: ['id', 'name', 'site', 'paused', 'interval', 'config', 'next_run', 'last_state', 'run_state', 'total_size'],
+		downloads: ['id', 'task_id', 'post_id', 'author', 'author_id', 'desc', 'state', 'state_message', 'files_json', 'data_json', 'created_at'],
+		logs: ['id', 'level', 'time', 'task_id', 'message'],
+		stats: ['id', 'completed_count', 'total_size', 'task_runs_success', 'task_runs_failed', 'updated_at'],
+	};
+	try {
+		for (const [table, cols] of Object.entries(columns)) {
+			const expr = cols.map((c) => `COALESCE(LENGTH(CAST("${c}" AS VARCHAR)), 0)`).join(' + ');
+			await duck.get(`SELECT SUM(${expr}) AS probe FROM "${table}"`);
+		}
+	} catch (err) {
+		const message = (err as Error).message || String(err);
+		if (/corrupt|checksum/i.test(message)) {
+			throw new Error(
+				`数据库文件损坏（DuckDB 存储块校验失败）：${path.join(config.databaseDir, 'vault-flow.duckdb')}。` +
+				'通常由写入过程中强制断电/杀进程（docker kill、系统休眠、宿主文件共享层丢写等）导致。' +
+				'请从备份恢复该文件后重启；如无备份，将 vault-flow.duckdb 与 vault-flow.duckdb.wal 移出数据目录后重启可重建空库（历史任务与下载记录会丢失，已下载文件不受影响）。' +
+				`原始错误: ${message}`,
+			);
+		}
+		throw err;
+	}
+}
+
 // ─── Sync post index ────────────────────────────────────────────────
 //
 // ProviderContext declares `hasPostDownloadRecord` / `hasSuccessfulDownloadRecord`
@@ -118,6 +170,10 @@ async function init(): Promise<void> {
 	await duck.exec(SCHEMA);
 
 	await duck.exec(`INSERT INTO stats (id) SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM stats WHERE id = 1)`);
+
+	// Fail fast on torn/corrupt storage blocks instead of booting into a
+	// zombie state where every write fails (see verifyDatabaseIntegrity).
+	await verifyDatabaseIntegrity();
 
 	await loadPostIndex();
 }
@@ -251,7 +307,7 @@ function addDownload(taskId: string, data: DownloadData): void {
 				await applyStats(1, fileSize, taskId);
 			}
 		})
-		.catch((err) => console.error('[store] addDownload failed:', err));
+		.catch((err) => reportWriteFailure('addDownload', err));
 }
 
 function updateDownload(taskId: string, postId: string, data: { state?: number; stateMessage?: string; files?: DownloadFile[] }): void {
@@ -293,7 +349,7 @@ function updateDownload(taskId: string, postId: string, data: { state?: number; 
 				}
 			}
 		})
-		.catch((err) => console.error('[store] updateDownload failed:', err));
+		.catch((err) => reportWriteFailure('updateDownload', err));
 }
 
 async function applyStats(completedDelta: number, sizeDelta: number, taskId?: string): Promise<void> {
@@ -400,7 +456,7 @@ async function getAllTaskStats(): Promise<{ totalCompleted: number; totalSize: n
 }
 
 function updateStats(completedDelta: number, sizeDelta: number): void {
-	void duck.write(() => applyStats(completedDelta, sizeDelta)).catch((err) => console.error('[store] updateStats failed:', err));
+	void duck.write(() => applyStats(completedDelta, sizeDelta)).catch((err) => reportWriteFailure('updateStats', err));
 }
 
 function updateTaskRunStats(success: boolean): void {
@@ -409,7 +465,7 @@ function updateTaskRunStats(success: boolean): void {
 		.write(() =>
 			duck.run(`UPDATE stats SET ${field} = ${field} + 1, updated_at = strftime(now(), '%Y-%m-%d %H:%M:%S') WHERE id = 1`)
 		)
-		.catch((err) => console.error('[store] updateTaskRunStats failed:', err));
+		.catch((err) => reportWriteFailure('updateTaskRunStats', err));
 }
 
 // ─── Logs ───────────────────────────────────────────────────────────
@@ -422,7 +478,7 @@ function addLog(taskId: string, level: string, message: string): void {
 				[level, taskId, message]
 			)
 		)
-		.catch((err) => console.error('[store] addLog failed:', err));
+		.catch((err) => reportWriteFailure('addLog', err));
 }
 
 function addSystemLog(level: string, message: string): void {
@@ -511,5 +567,5 @@ export {
 	deleteTask, addDownload, updateDownload, fixStaleDownloading, resetStaleRunStates, getDownloads,
 	getDownloadByPost, clearDownloads, hasPostDownload, hasSuccessfulDownload, getAllTaskStats,
 	updateStats, updateTaskRunStats, getUnifiedDownloads, toggleTaskPause,
-	addLog, addSystemLog, getLogs, getAllLogs, clearLogs
+	addLog, addSystemLog, getLogs, getAllLogs, clearLogs, setCorruptionListener
 };
