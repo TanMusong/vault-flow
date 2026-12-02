@@ -17,6 +17,7 @@ import { registerStartupHook, triggerStartup } from './config/setup';
 import * as duck from './db/duck';
 import { VersionCheckService } from './provider/version-check.service';
 import { CoreVersionCheckService } from './provider/core-version-check.service';
+import { sweepInterrupted as sweepInterruptedInstalls } from './provider/install-state';
 
 export interface StartServerOptions {
 	/**
@@ -188,6 +189,8 @@ async function runStartupSequence(app: NestExpressApplication): Promise<void> {
 	try {
 		persistApiToken();
 		setSetupRequired(false);
+		// Installs die with the process — drop leftover "installing" entries.
+		sweepInterruptedInstalls();
 		// Runtime corruption (torn blocks after an unclean shutdown) makes every
 		// store write fail — stop the scheduler instead of queueing endless
 		// broken download work, and surface the state as an init error.

@@ -77,7 +77,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { t, getLocale } from '../locales/index';
 
 interface Provider {
@@ -89,6 +89,8 @@ interface Provider {
   icon: string;
   installed: boolean;
   enabled: boolean;
+  /** Persistent install/update state — restores the progress UI after a refresh */
+  install?: { phase: 'installing' | 'updating'; progress: number; startedAt: string } | null;
   update?: {
     currentVersion: string;
     latestVersion: string;
@@ -110,6 +112,25 @@ const downloadProgress = ref(0);
 
 let eventSource: EventSource | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+let restoreTimer: ReturnType<typeof setInterval> | null = null;
+
+// While an install is shown as running (especially one restored after a
+// refresh, with no in-flight request to resolve), poll the list until the
+// server reports it finished so the UI cannot get stuck on a progress bar.
+watch(downloadingId, (id) => {
+  if (id && !restoreTimer) {
+    restoreTimer = setInterval(async () => {
+      await fetchProviders();
+      const active = providers.value.find(p => p.install);
+      if (!active && downloadingId.value) {
+        downloadingId.value = null;
+      }
+    }, 3000);
+  } else if (!id && restoreTimer) {
+    clearInterval(restoreTimer);
+    restoreTimer = null;
+  }
+});
 
 function getLocalizedValue(value: string | Record<string, string>): string {
   if (typeof value === 'string') return value;
@@ -132,6 +153,15 @@ async function fetchProviders() {
     const res = await fetch('/api/providers');
     if (res.ok) {
       providers.value = await res.json();
+      // Restore the progress UI for an install that is still running on the
+      // server (e.g. after a page refresh mid-install).
+      if (!downloadingId.value) {
+        const active = providers.value.find(p => p.install);
+        if (active?.install) {
+          downloadingId.value = active.id;
+          downloadProgress.value = active.install.progress;
+        }
+      }
     }
   } catch (e) {
     console.error('Failed to load providers:', e);
@@ -246,6 +276,7 @@ onMounted(() => {
 onUnmounted(() => {
   eventSource?.close();
   if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = null; }
 });
 </script>
 

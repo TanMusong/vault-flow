@@ -10,6 +10,7 @@ import { RegistryService } from '../browser/registry.service';
 import { VersionCheckService } from '../provider/version-check.service';
 import { StoreService } from '../database/store.service';
 import { EventHubService } from '../events/event-hub.service';
+import * as installState from '../provider/install-state';
 
 interface MulterFile {
   fieldname: string;
@@ -38,6 +39,9 @@ export class ProvidersController {
     return providers.map(p => ({
       ...p,
       update: updates.find(u => u.id === p.id) || null,
+      // Persistent install/update state so a page refresh mid-install can
+      // restore the progress display instead of resetting it.
+      install: installState.getInstallState(p.id),
     }));
   }
 
@@ -121,7 +125,7 @@ export class ProvidersController {
     }
 
     // Download and install
-    await this.downloadAndInstall(id, versionInfo.url);
+    await this.downloadAndInstall(id, versionInfo.url, 'installing');
 
     this.store.addSystemLog('info', `Provider ${id} installed (v${versionInfo.version})`);
 
@@ -139,7 +143,7 @@ export class ProvidersController {
       throw new BadRequestException('No update available');
     }
 
-    await this.downloadAndInstall(id, updateInfo.updateUrl);
+    await this.downloadAndInstall(id, updateInfo.updateUrl, 'updating');
 
     this.versionCheck.clearUpdate(id);
     this.store.addSystemLog('info', `Provider ${id} updated to v${updateInfo.latestVersion}`);
@@ -195,7 +199,7 @@ export class ProvidersController {
     return null;
   }
 
-  private async downloadAndInstall(id: string, downloadUrl: string): Promise<void> {
+  private async downloadAndInstall(id: string, downloadUrl: string, phase: 'installing' | 'updating'): Promise<void> {
     const providerDir = path.join(config.providerDir, id);
     const tmpDir = path.join(os.tmpdir(), `vault-flow-install-${id}-${Date.now()}`);
     const MAX_ZIP_SIZE = 100 * 1024 * 1024; // 100 MB
@@ -211,6 +215,8 @@ export class ProvidersController {
       throw new BadRequestException('Download URL must be http(s)');
     }
 
+    // Persistent so a page refresh mid-install restores the progress UI.
+    installState.setInstallState(id, { phase, progress: 0, startedAt: new Date().toISOString() });
     try {
       if (!fs.existsSync(config.providerDir)) {
         fs.mkdirSync(config.providerDir, { recursive: true });
@@ -247,7 +253,9 @@ export class ProvidersController {
         }
         chunks.push(value);
         if (totalBytes > 0) {
-          this.events.emitProviderProgress(id, Math.floor((receivedBytes / totalBytes) * 99));
+          const percent = Math.floor((receivedBytes / totalBytes) * 99);
+          this.events.emitProviderProgress(id, percent);
+          installState.updateInstallProgress(id, percent);
         }
       }
 
@@ -258,6 +266,7 @@ export class ProvidersController {
 
       // 100% - extracting
       this.events.emitProviderProgress(id, 100);
+      installState.updateInstallProgress(id, 100);
 
       // Extract zip
       await extract(zipPath, { dir: tmpDir });
@@ -293,6 +302,9 @@ export class ProvidersController {
       if (err instanceof BadRequestException) throw err;
       throw new InternalServerErrorException(`Installation failed: ${(err as Error).message}`);
     } finally {
+      // Success or failure, the in-progress entry is over — the list's
+      // `installed` flag is the persistent truth from here on.
+      installState.clearInstallState(id);
       try {
         if (fs.existsSync(tmpDir)) fs.rmSync(tmpDir, { recursive: true, force: true });
       } catch (_e) { /* ignore */ }
