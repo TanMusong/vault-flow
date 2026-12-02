@@ -56,6 +56,15 @@ export async function open(dbPath: string): Promise<void> {
 	if (conn) return;
 	instance = await DuckDBInstance.create(dbPath);
 	conn = await instance.connect();
+	// Crash safety (production OOM-kill incident): DuckDB checkpoints into the
+	// main file every 16 MiB of WAL by default — a SIGKILL mid-checkpoint tears
+	// main-file blocks (checksum corruption). Deferring checkpoints keeps the
+	// main file written only at clean shutdown; an abnormal kill then only
+	// risks the WAL tail, which is discarded on replay.
+	await conn.run(`SET checkpoint_threshold = '1GB'`);
+	// Bound the buffer pool: the default (80% of RAM) lets DuckDB starve a
+	// small container/VM and get the process OOM-killed.
+	await conn.run(`SET memory_limit = '256MB'`);
 }
 
 export function close(): void {
