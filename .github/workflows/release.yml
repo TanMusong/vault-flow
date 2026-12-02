@@ -10,14 +10,48 @@ permissions:
 
 jobs:
   release:
-    name: Create GitHub Release
-    runs-on: ubuntu-latest
+    name: Build Windows package & create release
+    # Windows runner so electron-builder produces the native win x64 zip
+    # without a wine layer.
+    runs-on: windows-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Enable pnpm
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare pnpm@12.21.0 --activate
+
+      - name: Install dependencies
+        shell: bash
+        env:
+          # electron-builder downloads the Windows Electron dist itself; the
+          # package postinstall copy is unnecessary on the build runner.
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Windows x64 package
+        shell: bash
+        run: |
+          # Version comes from the tag (v1.2.3 -> 1.2.3) so the zip name always
+          # matches the release, regardless of package.json.
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          pnpm build
+          cd desktop
+          node scripts/copy-ui.mjs
+          pnpm exec electron-builder --win zip --publish never --config.extraMetadata.version="$TAG_VERSION"
+          cd ..
+          test -f "desktop/release/VaultFlow-win-${TAG_VERSION}.zip"
 
       - name: Generate release notes
         id: release
@@ -175,8 +209,11 @@ jobs:
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
           gh release create "${{ steps.release.outputs.current_tag }}" \
             --title "${{ steps.release.outputs.current_tag }}" \
             --notes-file release-notes.md \
-            --generate-notes=false
+            --generate-notes=false \
+            "desktop/release/VaultFlow-win-${TAG_VERSION}.zip"
