@@ -13,4 +13,4 @@ allowBuilds:
   electron-winstaller: false
 
 minimumReleaseAgeExclude:
-  - '@vault-flow/provider-api@1.0.8'
+  - '@vault-flow/provider-api@1.0.8 || 1.0.10'
