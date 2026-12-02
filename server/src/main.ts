@@ -228,6 +228,7 @@ async function runStartupSequence(app: NestExpressApplication): Promise<void> {
 }
 
 let running: { app: NestExpressApplication; close: () => Promise<void> } | null = null;
+let crashHooksInstalled = false;
 
 /**
  * Boot the HTTP listener first and run heavy initialization in the background
@@ -372,6 +373,30 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 	const syncLog = (line: string): void => {
 		try { fs.writeSync(1, line + '\n'); } catch { /* stdout closed */ }
 	};
+	// A JS crash must not die mid-write the way an external kill would —
+	// flush the database first, then exit non-zero.
+	const crashExit = (kind: string, err: unknown): void => {
+		syncLog(`[shutdown] ${kind}: ${(err as Error)?.stack || err}`);
+		const force = setTimeout(() => process.exit(1), 5000);
+		void (async () => {
+			try {
+				stopScheduler();
+				await Promise.race([duck.drain(), new Promise((r) => setTimeout(r, 3000))]);
+				duck.close();
+				syncLog('[shutdown] database flushed and closed');
+			} catch { /* best-effort */ }
+			finally {
+				clearTimeout(force);
+				setTimeout(() => process.exit(1), 150);
+			}
+		})();
+	};
+	if (!crashHooksInstalled) {
+		crashHooksInstalled = true;
+		process.on('uncaughtException', (err) => crashExit('uncaughtException', err));
+		process.on('unhandledRejection', (err) => crashExit('unhandledRejection', err));
+	}
+
 	for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 		process.once(signal, () => {
 			syncLog(`[shutdown] ${signal} received`);
