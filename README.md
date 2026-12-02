@@ -50,15 +50,16 @@ On first launch the web UI asks you to confirm the paths below before
 anything runs. Later changes go through the config file or environment
 variables (a settings UI is planned).
 
-- **Desktop (portable)** — only the **download directory** is configurable
-  (prefilled with `{app dir}/downloads`). The data and provider directories
-  are fixed next to the executable: `{app dir}/data` and `{app dir}/providers`.
+- **Desktop (portable)** — only the **download directory** is asked
+  (prefilled with the system Downloads folder — Windows/macOS/Linux). The data
+  and provider directories are fixed next to the executable
+  (`{app dir}/data`, `{app dir}/providers`) and are not shown in the wizard.
   The choice is stored in `{app dir}/data/config.json`, so moving the whole
   folder moves everything with it.
 - **Standalone / Docker** — the **data**, **providers** and **downloads**
-  directories are all asked (prefilled with sensible defaults) and stored in
-  `~/.vault-flow/config.json`. Docker users can pre-set the three environment
-  variables to skip the wizard entirely.
+  directories are all asked (the download directory defaults to the system
+  Downloads folder) and stored in `~/.vault-flow/config.json`. Docker users
+  can pre-set the three environment variables to skip the wizard entirely.
 
 ### Local
 

@@ -107,6 +107,9 @@ app.whenReady().then(async () => {
 		staticDir: resolveStaticDir(),
 		port: '40000-40999',
 		installRoot: resolveInstallRoot(),
+		// The OS Downloads folder (Windows known folders / macOS / Linux XDG),
+		// so the first-run wizard defaults to the system download location.
+		suggestedDownloadDir: app.getPath('downloads'),
 	});
 
 	// The only IPC channel: open external links in the system browser.

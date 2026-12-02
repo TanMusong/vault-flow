@@ -12,7 +12,7 @@ import { beginStep, completeStep, markReady, markError, isReady, getInitStatus, 
 import { init as initStore, getTasks, fixStaleDownloading, resetStaleRunStates, setCorruptionListener } from './db/store';
 import { init as initRegistry } from './browser/registry';
 import { startAll as startScheduler, stopAll as stopScheduler } from './scheduler/scheduler';
-import { resolvePaths, setActivePaths, getActivePaths, setInstallRoot } from './config/paths';
+import { resolvePaths, setActivePaths, getActivePaths, setInstallRoot, setSuggestedDownloadDir } from './config/paths';
 import { registerStartupHook, triggerStartup } from './config/setup';
 import * as duck from './db/duck';
 import { VersionCheckService } from './provider/version-check.service';
@@ -40,6 +40,8 @@ export interface StartServerOptions {
 	 * `<installRoot>/data/config.json`).
 	 */
 	installRoot?: string;
+	/** Wizard suggestion for the download directory (desktop passes the OS Downloads folder). */
+	suggestedDownloadDir?: string;
 }
 
 export interface RunningServer {
@@ -260,6 +262,9 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 
 	if (options.installRoot) {
 		setInstallRoot(options.installRoot);
+	}
+	if (options.suggestedDownloadDir) {
+		setSuggestedDownloadDir(options.suggestedDownloadDir);
 	}
 
 	// Boot status endpoint — registered before the gate so it works from the very

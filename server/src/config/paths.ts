@@ -87,6 +87,23 @@ function inContainer(): boolean {
 	return fs.existsSync('/.dockerenv');
 }
 
+/**
+ * Suggested download directory override — the desktop shell passes the OS
+ * "Downloads" folder (Electron's app.getPath('downloads'), which honours
+ * Windows known folders, macOS and Linux XDG) so the wizard defaults to the
+ * system download location.
+ */
+let suggestedDownloadDir: string | null = null;
+
+export function setSuggestedDownloadDir(dir: string): void {
+	suggestedDownloadDir = dir;
+}
+
+/** The OS user's Downloads folder (Windows / macOS / Linux). */
+function systemDownloadDir(): string {
+	return suggestedDownloadDir ?? path.join(os.homedir(), 'Downloads');
+}
+
 /** Wizard prefill suggestions (never used silently at runtime) */
 export function suggestedPaths(): AppPaths {
 	const derived = derivedPaths();
@@ -94,7 +111,7 @@ export function suggestedPaths(): AppPaths {
 		return {
 			dataDir: derived.dataDir,
 			providerDir: derived.providerDir,
-			downloadDir: path.join(installRoot!, 'downloads'),
+			downloadDir: systemDownloadDir(),
 		};
 	}
 	if (inContainer()) {
@@ -104,7 +121,7 @@ export function suggestedPaths(): AppPaths {
 	return {
 		dataDir: path.join(base, 'data'),
 		providerDir: path.join(base, 'providers'),
-		downloadDir: path.join(base, 'downloads'),
+		downloadDir: systemDownloadDir(),
 	};
 }
 
