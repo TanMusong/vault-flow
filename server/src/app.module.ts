@@ -1,12 +1,8 @@
 import { Module, OnApplicationShutdown, OnModuleDestroy, BeforeApplicationShutdown } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
-import { DatabaseModule } from './database/database.module';
-import { EventsModule } from './events/events.module';
-import { BrowserModule } from './browser/browser.module';
-import { SchedulerModule } from './scheduler/scheduler.module';
 import { ApiModule } from './api/api.module';
-import { ContextManagerService } from './browser/context-manager.service';
+import { shutdownBrowser } from './browser/context-manager';
 import { stopAll as stopScheduler } from './scheduler/scheduler';
 import * as duck from './db/duck';
 import fs from 'fs';
@@ -27,18 +23,10 @@ function withTimeout<T>(promise: Promise<T>): Promise<T | undefined> {
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
-    DatabaseModule,
-    EventsModule,
-    BrowserModule,
-    SchedulerModule,
     ApiModule,
   ],
 })
 export class AppModule implements OnModuleDestroy, BeforeApplicationShutdown, OnApplicationShutdown {
-  constructor(
-    private readonly contextManager: ContextManagerService,
-  ) {}
-
   async onModuleDestroy(): Promise<void> {
     syncLog('[shutdown] onModuleDestroy');
   }
@@ -58,7 +46,7 @@ export class AppModule implements OnModuleDestroy, BeforeApplicationShutdown, On
       duck.close();
       syncLog('[shutdown] scheduler stopped, database flushed and closed');
       // Persist browser login state and close the Playwright browser (best-effort).
-      await withTimeout(this.contextManager.shutdownBrowser().catch(() => {}));
+      await withTimeout(shutdownBrowser().catch(() => {}));
       syncLog('[shutdown] cleanup finished');
     } catch (err) {
       // Never let cleanup errors block the process exit path.

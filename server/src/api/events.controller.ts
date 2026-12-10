@@ -1,12 +1,10 @@
 import { Controller, Sse, Query, MessageEvent } from '@nestjs/common';
 import { Observable } from 'rxjs';
-import { EventHubService } from '../events/event-hub.service';
+import { events } from '../events';
 import { SSE_EVENT_NAMES } from '../events';
 
 @Controller('api')
 export class EventsController {
-  constructor(private readonly eventHub: EventHubService) {}
-
   @Sse('events')
   sse(@Query('taskId') taskId?: string): Observable<MessageEvent> {
     return new Observable<MessageEvent>((subscriber) => {
@@ -19,7 +17,7 @@ export class EventsController {
           subscriber.next({ type: eventName, data: JSON.stringify(data) });
         };
         listeners.push({ event: eventName, handler });
-        this.eventHub.on(eventName, handler);
+        events.on(eventName, handler);
       }
 
       const heartbeat = setInterval(() => {
@@ -29,7 +27,7 @@ export class EventsController {
       return () => {
         clearInterval(heartbeat);
         for (const { event, handler } of listeners) {
-          this.eventHub.off(event, handler);
+          events.off(event, handler);
         }
       };
     });

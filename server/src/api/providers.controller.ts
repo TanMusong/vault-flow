@@ -6,10 +6,10 @@ import * as os from 'os';
 import extract from 'extract-zip';
 import { Response } from 'express';
 import { config, getLocale, setLocale } from '../config';
-import { RegistryService } from '../browser/registry.service';
+import * as registry from '../browser/registry';
 import { VersionCheckService } from '../provider/version-check.service';
-import { StoreService } from '../database/store.service';
-import { EventHubService } from '../events/event-hub.service';
+import * as store from '../db/store';
+import { events } from '../events';
 import * as installState from '../provider/install-state';
 
 interface MulterFile {
@@ -26,15 +26,12 @@ interface MulterFile {
 @Controller('api/providers')
 export class ProvidersController {
   constructor(
-    private readonly registry: RegistryService,
     private readonly versionCheck: VersionCheckService,
-    private readonly store: StoreService,
-    private readonly events: EventHubService,
   ) {}
 
   @Get('')
   async getList() {
-    const providers = this.registry.getAllSites();
+    const providers = registry.getAllSites();
     const updates = this.versionCheck.getUpdates();
     return providers.map(p => ({
       ...p,
@@ -47,7 +44,7 @@ export class ProvidersController {
 
   @Get(':id/icon')
   getIcon(@Param('id') id: string, @Res() res: Response) {
-    const iconPath = this.registry.getProviderIconPath(id);
+    const iconPath = registry.getProviderIconPath(id);
     if (!iconPath) {
       throw new NotFoundException(`Provider icon not found: ${id}`);
     }
@@ -70,7 +67,7 @@ export class ProvidersController {
 
   @Get(':id/tasks')
   async getProviderTasks(@Param('id') id: string) {
-    const tasks = (await this.store.getTasks()).filter((t: any) => t.site === id);
+    const tasks = (await store.getTasks()).filter((t: any) => t.site === id);
     return { count: tasks.length, tasks: tasks.map(t => ({ id: t.id, name: t.name })) };
   }
 
@@ -94,7 +91,7 @@ export class ProvidersController {
     if (!file) throw new BadRequestException('No file uploaded');
     if (!file.originalname.endsWith('.zip')) throw new BadRequestException('File must be a .zip');
     await this.installFromZipBuffer(file.buffer);
-    this.store.addSystemLog('info', 'Provider installed from zip upload');
+    store.addSystemLog('info', 'Provider installed from zip upload');
     return { success: true };
   }
 
@@ -104,7 +101,7 @@ export class ProvidersController {
    */
   @Post(':id/install')
   async installProvider(@Param('id') id: string) {
-    const registered = this.registry.getSite(id);
+    const registered = registry.getSite(id);
     if (!registered) {
       throw new NotFoundException(`Provider not found: ${id}`);
     }
@@ -131,7 +128,7 @@ export class ProvidersController {
       // Download and install
       await this.downloadAndInstall(id, versionInfo.url, 'installing');
 
-      this.store.addSystemLog('info', `Provider ${id} installed (v${versionInfo.version})`);
+      store.addSystemLog('info', `Provider ${id} installed (v${versionInfo.version})`);
 
       return { success: true, provider: { id, name: registered.manifest.name, version: versionInfo.version } };
     } catch (err) {
@@ -161,19 +158,19 @@ export class ProvidersController {
     }
 
     this.versionCheck.clearUpdate(id);
-    this.store.addSystemLog('info', `Provider ${id} updated to v${updateInfo.latestVersion}`);
+    store.addSystemLog('info', `Provider ${id} updated to v${updateInfo.latestVersion}`);
 
     return { success: true, provider: { id, version: updateInfo.latestVersion } };
   }
 
   @Delete(':id')
   async deleteProvider(@Param('id') id: string) {
-    const registered = this.registry.getSite(id);
+    const registered = registry.getSite(id);
     if (!registered) {
       throw new NotFoundException(`Provider not found: ${id}`);
     }
 
-    const tasks = (await this.store.getTasks()).filter((t: any) => t.site === id);
+    const tasks = (await store.getTasks()).filter((t: any) => t.site === id);
     if (tasks.length > 0) {
       throw new BadRequestException(`Cannot delete provider with ${tasks.length} associated task(s). Please delete the tasks first.`);
     }
@@ -183,10 +180,10 @@ export class ProvidersController {
       fs.rmSync(providerDir, { recursive: true, force: true });
     }
 
-    this.registry.removeProvider(id);
+    registry.removeProvider(id);
     this.versionCheck.clearUpdate(id);
 
-    this.store.addSystemLog('info', `Provider ${id} deleted`);
+    store.addSystemLog('info', `Provider ${id} deleted`);
 
     return { success: true };
   }
@@ -269,7 +266,7 @@ export class ProvidersController {
         chunks.push(value);
         if (totalBytes > 0) {
           const percent = Math.floor((receivedBytes / totalBytes) * 99);
-          this.events.emitProviderProgress(id, percent);
+          events.emit('provider:progress', { id, progress: percent });
           installState.updateInstallProgress(id, percent);
         }
       }
@@ -280,7 +277,7 @@ export class ProvidersController {
       fs.writeFileSync(zipPath, buffer);
 
       // 100% - extracting
-      this.events.emitProviderProgress(id, 100);
+      events.emit('provider:progress', { id, progress: 100 });
       installState.updateInstallProgress(id, 100);
 
       // Extract zip
@@ -338,7 +335,7 @@ export class ProvidersController {
     try {
       fs.cpSync(sourceDir, providerDir, { recursive: true });
       await this.installProviderApi(providerDir);
-      await this.registry.reloadProvider(id);
+      await registry.loadProvider(id);
       if (fs.existsSync(backupDir)) {
         fs.rmSync(backupDir, { recursive: true, force: true });
       }

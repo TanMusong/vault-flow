@@ -1,13 +1,12 @@
 import { Controller, Get, Delete, Query } from '@nestjs/common';
-import { StoreService } from '../database/store.service';
+import * as store from '../db/store';
 import { LogLevel } from '../types';
 
 const VALID_LOG_LEVELS = Object.values(LogLevel);
 
 @Controller('api')
 export class LogsController {
-  constructor(private readonly store: StoreService) {}
-
+  
   @Get('logs')
   async getAllLogs(
     @Query('limit') limit?: string,
@@ -19,12 +18,12 @@ export class LogsController {
     const validLevel = level && VALID_LOG_LEVELS.includes(level as LogLevel)
       ? (level as LogLevel)
       : undefined;
-    return this.store.getAllLogs(l, o, validLevel);
+    return store.getAllLogs(l, o, validLevel);
   }
 
   @Delete('logs')
   async clearLogs() {
-    await this.store.clearLogs();
+    await store.clearLogs();
     return { ok: true };
   }
 }

@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { LocalizedString } from '@vault-flow/provider-api';
 import { config } from '../config';
-import { EventHubService } from '../events/event-hub.service';
+import { events } from '../events';
 
 interface VersionCheckResponse {
   id: string;
@@ -26,7 +26,6 @@ export class VersionCheckService {
   private readonly logger = new Logger(VersionCheckService.name);
   private updateInfo = new Map<string, ProviderUpdateInfo>();
 
-  constructor(private readonly events: EventHubService) {}
 
   @Cron(CronExpression.EVERY_12_HOURS)
   async handleCron() {
@@ -100,7 +99,7 @@ export class VersionCheckService {
       };
       this.updateInfo.set(manifest.id, updateInfo);
       this.logger.log(`Update available for ${manifest.id}: ${currentVersion} -> ${remoteInfo.version}`);
-      this.events.emitProviderUpdateAvailable(updateInfo);
+      events.emit('provider:update-available', updateInfo);
       return updateInfo;
     }
 

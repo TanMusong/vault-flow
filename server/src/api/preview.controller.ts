@@ -2,7 +2,7 @@ import { Controller, Get, Param, Res, Req, HttpException, OnModuleInit } from '@
 import { Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
-import { StoreService } from '../database/store.service';
+import * as store from '../db/store';
 import { config } from '../config';
 import { getActivePaths } from '../config';
 import { FileIndex } from '../db/file-index';
@@ -31,8 +31,7 @@ const MIME_MAP: Record<string, string> = {
  */
 @Controller('api')
 export class PreviewController implements OnModuleInit {
-  constructor(private readonly store: StoreService) {}
-
+  
   /** Populated once; download records only store basenames, never paths. */
   private downloadIndex: Promise<FileIndex> | null = null;
   private readonly providerIndexes = new Map<string, Promise<FileIndex>>();
@@ -73,10 +72,10 @@ export class PreviewController implements OnModuleInit {
     @Req() req: Request,
     @Res() res: Response,
   ) {
-    const task = await this.store.getTask(taskId);
+    const task = await store.getTask(taskId);
     if (!task) throw new HttpException('task not found', 404);
 
-    const record = await this.store.getDownloadByPost(taskId, postId);
+    const record = await store.getDownloadByPost(taskId, postId);
     if (!record) throw new HttpException('download not found', 404);
     const file = record.files.find(f => f.filename === filename && f.fileStatus === 'success');
     if (!file) throw new HttpException('file not found', 404);

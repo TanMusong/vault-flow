@@ -1,6 +1,4 @@
 import { Module } from '@nestjs/common';
-import { BrowserModule } from '../browser/browser.module';
-import { SchedulerModule } from '../scheduler/scheduler.module';
 import { ProviderModule } from '../provider/provider.module';
 import { TasksController } from './tasks.controller';
 import { StatsController } from './stats.controller';
@@ -15,7 +13,7 @@ import { SetupController } from './setup.controller';
 import { EnvironmentController } from './environment.controller';
 
 @Module({
-  imports: [BrowserModule, SchedulerModule, ProviderModule],
+  imports: [ProviderModule],
   controllers: [
     TasksController,
     StatsController,
