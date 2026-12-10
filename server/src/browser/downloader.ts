@@ -151,7 +151,7 @@ export async function download(
 	emit: (e: DownloadEvent) => void = () => {},
 ): Promise<DownloadResult> {
 	const recordFiles: DownloadFile[] = request.files.map((f) => ({
-		type: f.type as unknown as MediaType,
+		type: f.type,
 		filename: f.filename,
 		url: f.urls[0] || '',
 		fileSize: 0,

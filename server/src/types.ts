@@ -1,33 +1,18 @@
-// ─── Enums ───
+// Shared contract enums/shapes live in @vault-flow/provider-api — imported and
+// re-exported here (never duplicated by hand) so server code and providers
+// stay in lockstep.
+import { TaskState, DownloadStatus, MediaType, FileStatus } from '@vault-flow/provider-api';
+import type { DownloadFile, DownloadData, ExecuteTaskResult } from '@vault-flow/provider-api';
 
-export enum TaskState {
-  Error = 0,
-  Success = 1,
-  LoginExpired = 2,
-}
+export { TaskState, DownloadStatus, MediaType, FileStatus };
+export type { DownloadFile, DownloadData, ExecuteTaskResult as TaskResult };
+
+// ─── Server-only enums ───
 
 export enum RunState {
   Idle = 0,
   Running = 1,
   Waiting = 2,
-}
-
-export enum DownloadStatus {
-  Success = 1,
-  Failed = 2,
-  Downloading = 3,
-}
-
-export enum MediaType {
-  Video = 'video',
-  Image = 'image',
-  Text = 'text',
-}
-
-export enum FileStatus {
-  Downloading = 'downloading',
-  Success = 'success',
-  Failed = 'failed',
 }
 
 export enum LogLevel {
@@ -52,38 +37,7 @@ export interface Task {
   downloadCount?: number;
 }
 
-// ─── Task Result ───
-
-export interface TaskResult {
-  state: TaskState;
-  message: string;
-  downloaded: number;
-  failed: number;
-  total: number;
-  duration: number;
-}
-
-// ─── Download Types ───
-
-export interface DownloadFile {
-  type: MediaType;
-  filename: string;
-  url: string;
-  fileSize: number;
-  fileExpectedSize: number;
-  fileStatus: FileStatus;
-}
-
-export interface DownloadData {
-  id: string;
-  author: string;
-  authorId: string;
-  desc: string;
-  state: DownloadStatus;
-  stateMessage: string;
-  files: DownloadFile[];
-  dataJson: Record<string, unknown>;
-}
+// ─── Download record (server-side DB row shape) ───
 
 export interface DownloadRecord {
   id: number;
