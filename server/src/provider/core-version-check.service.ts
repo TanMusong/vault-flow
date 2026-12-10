@@ -1,5 +1,4 @@
-import fs from 'fs';
-import path from 'path';
+import { getAppVersion } from '../version';
 
 const TAG_URLS = [
   'https://gh-proxy.org/https://api.github.com/repos/TanMusong/vault-flow/tags?per_page=1',
@@ -19,13 +18,6 @@ function compareSemver(a: string, b: string): number {
     if (na < nb) return -1;
   }
   return 0;
-}
-
-function getLocalVersion(): string {
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../../package.json'), 'utf8'));
-    return pkg.version || '0.0.0';
-  } catch { return '0.0.0'; }
 }
 
 async function fetchLatestTag(): Promise<string | null> {
@@ -74,7 +66,7 @@ export class CoreVersionCheckService {
     if (latest) {
       this.latest = latest;
       this.checkedAt = Date.now();
-      const local = getLocalVersion();
+      const local = getAppVersion();
       if (compareSemver(latest, local) > 0) {
         this.logger.log(`Core update available: ${local} -> ${latest}`);
       }
@@ -82,7 +74,7 @@ export class CoreVersionCheckService {
   }
 
   getVersionInfo() {
-    const local = getLocalVersion();
+    const local = getAppVersion();
     return {
       local,
       latest: this.latest,

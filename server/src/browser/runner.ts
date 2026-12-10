@@ -8,8 +8,7 @@ import type { ProviderContext, TaskConfig, DownloadEvent } from '@vault-flow/pro
 import { config } from '../config';
 import { getLocale } from '../config';
 import { events } from '../events';
-
-const APP_VERSION = require('../../package.json').version;
+import { getAppVersion } from '../version';
 import { providerStorage } from '../provider/provider-storage.service';
 import fs from 'fs';
 import path from 'path';
@@ -32,7 +31,7 @@ function createProviderContext(taskId: string, cfg: TaskConfig, site: string, st
 		config: cfg,
 		downloadDir: config.downloadDir,
 		locale: getLocale(),
-		version: APP_VERSION,
+		version: getAppVersion(),
 		// Key is prefixed with the site so different providers can never share a context.
 		getBrowserContext: (key: string) => getBrowserContext(`${site}/${key}`),
 		storage: storageOverride ?? {

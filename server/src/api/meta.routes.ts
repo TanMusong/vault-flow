@@ -2,8 +2,7 @@ import { Router } from 'express';
 import { config, getLocale, setLocale } from '../config';
 import { coreVersionCheck } from '../provider/core-version-check.service';
 import { asyncRoute, ApiError } from '../http/errors';
-
-const APP_VERSION = require('../../package.json').version;
+import { getAppVersion } from '../version';
 
 /**
  * Single source for "what is this app / how is it configured / is there an
@@ -13,7 +12,7 @@ export const metaRouter: Router = Router();
 
 metaRouter.get('/api/meta', asyncRoute(async () => {
 	return {
-		version: APP_VERSION,
+		version: getAppVersion(),
 		locale: getLocale(),
 		paths: {
 			downloadDir: config.downloadDir,
