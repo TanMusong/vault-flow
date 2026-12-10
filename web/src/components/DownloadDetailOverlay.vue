@@ -13,8 +13,8 @@
           <template v-else-if="currentMedia">
             <button v-if="overlayFiles.length > 1 && mediaIndex > 0" class="dl-arrow dl-arrow-left" @click.stop="prevMedia"><i class="fa-solid fa-chevron-left"></i></button>
             <div class="dl-preview-media">
-              <img v-if="currentMedia.type === 'image'" :src="'/api/tasks/' + route.params.id + '/preview/' + download.post_id + '/' + currentMedia.filename">
-              <video v-else controls :src="'/api/tasks/' + route.params.id + '/preview/' + download.post_id + '/' + currentMedia.filename"></video>
+              <img v-if="currentMedia.type === 'image'" :src="previewUrl(String(route.params.id), String(download.post_id), currentMedia.filename)">
+              <video v-else controls :src="previewUrl(String(route.params.id), String(download.post_id), currentMedia.filename)"></video>
             </div>
             <button v-if="overlayFiles.length > 1 && mediaIndex < overlayFiles.length - 1" class="dl-arrow dl-arrow-right" @click.stop="nextMedia"><i class="fa-solid fa-chevron-right"></i></button>
             <div v-if="overlayFiles.length > 1" class="dl-counter">{{ mediaIndex + 1 }} / {{ overlayFiles.length }}</div>
@@ -50,7 +50,7 @@
 <script setup lang="ts">
 import { ref, computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { safeUrl } from '../utils';
+import { safeUrl, previewUrl } from '../utils';
 import { formatSize, formatTime } from '../composables/taskDisplay';
 
 const props = defineProps<{

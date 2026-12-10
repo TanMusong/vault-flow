@@ -81,8 +81,8 @@
             <template v-else-if="currentMedia">
               <button v-if="overlayFiles.length > 1 && mediaIndex > 0" class="dl-arrow dl-arrow-left" @click.stop="prevMedia"><i class="fa-solid fa-chevron-left"></i></button>
               <div class="dl-preview-media">
-                <img v-if="currentMedia.type === 'image'" :src="'/api/tasks/' + selectedDownload.taskId + '/preview/' + selectedDownload.post_id + '/' + currentMedia.filename">
-                <video v-else controls :src="'/api/tasks/' + selectedDownload.taskId + '/preview/' + selectedDownload.post_id + '/' + currentMedia.filename"></video>
+                <img v-if="currentMedia.type === 'image'" :src="previewUrl(String(selectedDownload.taskId), String(selectedDownload.post_id), currentMedia.filename)">
+                <video v-else controls :src="previewUrl(String(selectedDownload.taskId), String(selectedDownload.post_id), currentMedia.filename)"></video>
               </div>
               <button v-if="overlayFiles.length > 1 && mediaIndex < overlayFiles.length - 1" class="dl-arrow dl-arrow-right" @click.stop="nextMedia"><i class="fa-solid fa-chevron-right"></i></button>
               <div v-if="overlayFiles.length > 1" class="dl-counter">{{ mediaIndex + 1 }} / {{ overlayFiles.length }}</div>
@@ -120,7 +120,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { t, getLocale } from '../locales/index';
-import { safeUrl } from '../utils';
+import { safeUrl, previewUrl } from '../utils';
 import MarqueeLine from '../components/MarqueeLine.vue';
 import TaskRow from '../components/TaskRow.vue';
 import { useEventStream } from '../composables/useEventStream';

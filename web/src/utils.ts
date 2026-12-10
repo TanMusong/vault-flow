@@ -14,6 +14,15 @@ export function safeUrl(url: unknown): string {
   return '#';
 }
 
+/**
+ * Preview URL for a downloaded media file. Path segments must be encoded:
+ * filenames can contain `#` (douyin hashtags) or `%`, which an unencoded URL
+ * would parse as fragment/escape and never reach the server.
+ */
+export function previewUrl(taskId: string, postId: string, filename: string): string {
+  return `/api/tasks/${encodeURIComponent(taskId)}/preview/${encodeURIComponent(postId)}/${encodeURIComponent(filename)}`;
+}
+
 /** Shape of GET /api/bootstrap/status — server startup progress. */
 export interface BootstrapStatus {
   ready: boolean;
