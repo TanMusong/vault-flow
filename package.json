@@ -1,6 +1,6 @@
 {
   "name": "vault-flow",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "An automation pipeline that converts social media bookmarks into download tasks, automatically fetches content, and organizes it into a structured local archive.",
   "packageManager": "pnpm@12.21.0",
