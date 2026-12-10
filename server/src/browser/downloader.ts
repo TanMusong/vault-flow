@@ -58,6 +58,66 @@ function sleep(ms: number): Promise<void> {
 	return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+// ── Path length clamping ────────────────────────────────────────────
+//
+// Filesystems cap each path component (255 bytes on APFS/ext4, 255 UTF-16
+// units on NTFS) and provider-supplied names can embed work descriptions —
+// an over-long component fails the file creation outright.
+
+const COMPONENT_BUDGET_BYTES = 200;
+
+function truncateHeadBytes(s: string, maxBytes: number): string {
+	let out = '';
+	let bytes = 0;
+	for (const cp of s) {
+		const b = Buffer.byteLength(cp, 'utf8');
+		if (bytes + b > maxBytes) break;
+		out += cp;
+		bytes += b;
+	}
+	return out;
+}
+
+function truncateTailBytes(s: string, maxBytes: number): string {
+	const cps = Array.from(s);
+	let start = 0;
+	let bytes = Buffer.byteLength(s, 'utf8');
+	while (start < cps.length && bytes > maxBytes) {
+		bytes -= Buffer.byteLength(cps[start], 'utf8');
+		start++;
+	}
+	return cps.slice(start).join('');
+}
+
+/** Clamp one filename component: keep the extension, keep the unique tail. */
+function clampFileName(name: string): string {
+	const ext = path.extname(name);
+	const stem = name.slice(0, name.length - ext.length);
+	const budget = COMPONENT_BUDGET_BYTES - Buffer.byteLength(ext, 'utf8');
+	if (Buffer.byteLength(stem, 'utf8') <= budget) return name;
+	// Providers put the unique id/index at the tail (`{desc}_{id}_{n}.ext`).
+	return (truncateTailBytes(stem, budget) || 'file') + ext;
+}
+
+/** Clamp every directory component of a path (head-preserving). */
+function clampDirPath(dir: string): string {
+	const { root } = path.parse(dir);
+	const relDir = dir.slice(root.length);
+	const parts = relDir.split(path.sep).filter(Boolean)
+		.map((p) => truncateHeadBytes(p, COMPONENT_BUDGET_BYTES) || 'dir');
+	return path.join(root, ...parts);
+}
+
+/**
+ * Normalize the provider-supplied filename and save path together so the
+ * download record, the on-disk basename and the preview lookup always agree.
+ */
+function normalizeFile(file: DownloadFileRequest): DownloadFileRequest {
+	const filename = clampFileName(file.filename);
+	return { ...file, filename, savePath: path.join(clampDirPath(path.dirname(file.savePath)), filename) };
+}
+
+
 /** Download one URL to `file.savePath` (streamed, idle-timeout per attempt). */
 async function transfer(file: DownloadFileRequest, url: string): Promise<number> {
 	const controller = new AbortController();
@@ -171,7 +231,11 @@ export async function download(
 		return { postId: request.postId, files: [], success: outcome.success };
 	}
 
-	const recordFiles: DownloadFile[] = request.files.map((f) => ({
+	// Path/name clamping happens once at the boundary: records, transfers and
+	// events all see the same (filesystem-safe) names.
+	const files = request.files.map(normalizeFile);
+
+	const recordFiles: DownloadFile[] = files.map((f) => ({
 		type: f.type,
 		filename: f.filename,
 		url: f.urls[0] || '',
@@ -196,7 +260,7 @@ export async function download(
 	emit({ type: 'start', postId: request.postId });
 
 	const results = await Promise.all(
-		request.files.map((file, i) => runFile(taskId, request.postId, file, i, recordFiles, emit)),
+		files.map((file, i) => runFile(taskId, request.postId, file, i, recordFiles, emit)),
 	);
 
 	const success = results.every((r) => r.success);
