@@ -150,6 +150,27 @@ export async function download(
 	request: DownloadRequest,
 	emit: (e: DownloadEvent) => void = () => {},
 ): Promise<DownloadResult> {
+	if (request.files.length === 0) {
+		// A work with no downloadable files still gets a record (providers no
+		// longer write records) — defaulting to a failed "no download urls"
+		// entry, overridable via request.emptyOutcome (e.g. "no media" works).
+		const outcome = request.emptyOutcome ?? { success: false, message: 'no download urls' };
+		const empty: DownloadData = {
+			id: request.postId,
+			author: request.author ?? '',
+			authorId: request.authorId ?? '',
+			desc: request.desc ?? '',
+			state: outcome.success ? DownloadStatus.Success : DownloadStatus.Failed,
+			stateMessage: outcome.message,
+			files: [],
+			dataJson: request.dataJson ?? {},
+		};
+		store.addDownload(taskId, empty);
+		try { events.emitDownloadAdded(taskId, empty); } catch { /* ignore */ }
+		emit({ type: 'end', postId: request.postId });
+		return { postId: request.postId, files: [], success: outcome.success };
+	}
+
 	const recordFiles: DownloadFile[] = request.files.map((f) => ({
 		type: f.type,
 		filename: f.filename,
@@ -173,27 +194,6 @@ export async function download(
 	try { events.emitDownloadAdded(taskId, record); } catch { /* SSE must not kill downloads */ }
 
 	emit({ type: 'start', postId: request.postId });
-
-	if (request.files.length === 0) {
-		// A work with no downloadable files still gets a record (providers no
-		// longer write records) — defaulting to a failed "no download urls"
-		// entry, overridable via request.emptyOutcome (e.g. "no media" works).
-		const outcome = request.emptyOutcome ?? { success: false, message: 'no download urls' };
-		const empty: DownloadData = {
-			id: request.postId,
-			author: request.author ?? '',
-			authorId: request.authorId ?? '',
-			desc: request.desc ?? '',
-			state: outcome.success ? DownloadStatus.Success : DownloadStatus.Failed,
-			stateMessage: outcome.message,
-			files: [],
-			dataJson: request.dataJson ?? {},
-		};
-		store.addDownload(taskId, empty);
-		try { events.emitDownloadAdded(taskId, empty); } catch { /* ignore */ }
-		emit({ type: 'end', postId: request.postId });
-		return { postId: request.postId, files: [], success: outcome.success };
-	}
 
 	const results = await Promise.all(
 		request.files.map((file, i) => runFile(taskId, request.postId, file, i, recordFiles, emit)),
