@@ -89,8 +89,10 @@ function truncateTailBytes(s: string, maxBytes: number): string {
 	return cps.slice(start).join('');
 }
 
-/** Clamp one filename component: keep the extension, keep the unique tail. */
+/** Clamp one filename component: no edge whitespace, keep the extension and the unique tail. */
 function clampFileName(name: string): string {
+	// Trim first so no leading/trailing whitespace is ever written to disk.
+	name = name.trim() || 'file';
 	const ext = path.extname(name);
 	const stem = name.slice(0, name.length - ext.length);
 	const budget = COMPONENT_BUDGET_BYTES - Buffer.byteLength(ext, 'utf8');
@@ -219,7 +221,7 @@ export async function download(
 			id: request.postId,
 			author: request.author ?? '',
 			authorId: request.authorId ?? '',
-			desc: request.desc ?? '',
+			desc: (request.desc ?? '').trim(),
 			state: outcome.success ? DownloadStatus.Success : DownloadStatus.Failed,
 			stateMessage: outcome.message,
 			files: [],
@@ -248,7 +250,7 @@ export async function download(
 		id: request.postId,
 		author: request.author ?? '',
 		authorId: request.authorId ?? '',
-		desc: request.desc ?? '',
+		desc: (request.desc ?? '').trim(),
 		state: DownloadStatus.Downloading,
 		stateMessage: '',
 		files: snapshot(recordFiles),
