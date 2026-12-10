@@ -23,8 +23,8 @@ The core program handles task scheduling, execution orchestration, progress trac
 1. Install a provider (e.g. Douyin, X, Instagram) from the Providers page
 2. Create a task — select a provider, fill in credentials, set an interval
 3. The scheduler automatically runs the task at the configured interval
-4. The provider collects items, downloads files, and reports progress
-5. Downloaded files are organized locally by the provider
+4. The provider collects items, reports progress, and describes the files to download
+5. The core executes the downloads (concurrency queue, retries, streamed to disk) and organizes the files locally per the path template, keeping the download history
 
 ---
 
@@ -34,7 +34,7 @@ The core program handles task scheduling, execution orchestration, progress trac
 - **Task scheduling** — cron-like interval execution with manual trigger support
 - **Real-time progress** — SSE push for task status, download progress, and logs
 - **File preview** — inline image/video preview with keyboard navigation
-- **Download management** — status tracking, retry, file size recording
+- **Download management** — concurrency queue, status tracking, automatic retry, file size recording
 - **Log viewer** — filtered by level (info/warn/error), real-time updates
 - **Multi-language** — Chinese (Simplified/Traditional) and English
 - **Desktop app** — Electron shell (Windows x64 portable zip), embedded server, system tray, random local port with token-gated access
@@ -129,6 +129,7 @@ WEB_PORT=8080 docker compose up -d
 | `PROVIDER_DIR` | Where providers are installed | first-run wizard / config file |
 | `VAULT_FLOW_CONFIG` | Path-setup config file location | `~/.vault-flow/config.json` |
 | `MAX_RUNNING_TASKS` | Concurrent task limit | 2 |
+| `MAX_CONCURRENT_DOWNLOADS` | Concurrent file download limit | 5 |
 
 ---
 
@@ -136,11 +137,11 @@ WEB_PORT=8080 docker compose up -d
 
 ```
 vault-flow/
-├── server/        NestJS backend
+├── server/        Express backend
 │   ├── api/       REST endpoints
 │   ├── browser/   Provider registry, task runner & Playwright BrowserContext manager
 │   ├── scheduler/ Interval-based task scheduler
-│   └── database/  DuckDB
+│   └── db/        DuckDB (core / downloads / logs)
 ├── web/           Vue 3 + Vite frontend
 ├── providers/     Built-in provider configs
 └── docker-compose.yml
@@ -172,7 +173,7 @@ See [`vault-flow-provider-api`](https://github.com/TanMusong/vault-flow-provider
 ## Security
 
 - All data is stored locally — nothing is uploaded to external servers
-- Credentials and configurations are stored in plaintext in the local SQLite database and provider storage files
+- Credentials and configurations are stored in plaintext in the local DuckDB database and provider storage files
 - The core program does not inspect or interpret provider-stored credentials
 - **Providers are third-party code — review and confirm their safety before use**
 
@@ -180,7 +181,7 @@ See [`vault-flow-provider-api`](https://github.com/TanMusong/vault-flow-provider
 
 ## Requirements
 
-- Node.js 22.12+ and pnpm 10+
+- Node.js 22.12+ and pnpm 12+
 - Playwright Chromium (run `npx playwright install chromium --no-shell` once for development; Docker build and the desktop app handle this automatically)
 - Docker (optional)
 

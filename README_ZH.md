@@ -23,8 +23,8 @@ Vault Flow 是一个自托管的自动化平台。它按配置的间隔周期性
 1. 在数据源页面安装 Provider（如抖音、X、Instagram）
 2. 创建任务——选择 Provider、填写凭证、设置执行间隔
 3. 调度器按配置的间隔自动执行任务
-4. Provider 采集内容、下载文件并上报进度
-5. 下载的文件由 Provider 在本地整理
+4. Provider 采集内容、上报进度，并描述要下载的文件
+5. 核心程序执行下载（并发队列、自动重试、流式写盘），按模板整理到本地并记录下载历史
 
 ---
 
@@ -34,7 +34,7 @@ Vault Flow 是一个自托管的自动化平台。它按配置的间隔周期性
 - **任务调度**——基于间隔的定时执行，支持手动触发
 - **实时进度**——SSE 推送任务状态、下载进度和日志
 - **文件预览**——图片/视频内联预览，支持键盘导航
-- **下载管理**——状态追踪、重试、文件大小记录
+- **下载管理**——并发队列、状态追踪、自动重试、文件大小记录
 - **日志查看**——按级别筛选（info/warn/error），实时更新
 - **多语言**——简体中文、繁体中文、英文
 - **桌面端**——Electron 壳（Windows x64 绿色免安装 zip），内嵌服务、系统托盘、随机本地端口 + 令牌门禁
@@ -113,6 +113,7 @@ WEB_PORT=8080 docker compose up -d
 | `PROVIDER_DIR` | Provider 安装目录 | 首次启动向导 / 配置文件 |
 | `VAULT_FLOW_CONFIG` | 路径设置配置文件位置 | `~/.vault-flow/config.json` |
 | `MAX_RUNNING_TASKS` | 最大并发任务数 | 2 |
+| `MAX_CONCURRENT_DOWNLOADS` | 同时下载的文件数上限 | 5 |
 
 ---
 
@@ -120,11 +121,11 @@ WEB_PORT=8080 docker compose up -d
 
 ```
 vault-flow/
-├── server/        NestJS 后端
+├── server/        Express 后端
 │   ├── api/       REST 接口
 │   ├── browser/   Provider 注册、任务执行与 Playwright BrowserContext 管理
 │   ├── scheduler/ 基于间隔的任务调度
-│   └── database/  DuckDB
+│   └── db/        DuckDB（core / downloads / logs 三库）
 ├── web/           Vue 3 + Vite 前端
 ├── providers/     内置 Provider 配置
 └── docker-compose.yml
@@ -155,7 +156,7 @@ Provider 提供隔离且持久化的 `BrowserContext`（Cookie 跨运行保留�
 ## 安全说明
 
 - 所有数据存储在本地——不会上传到外部服务器
-- 凭证和配置以明文形式存储在本地 SQLite 数据库和 Provider 存储文件中
+- 凭证和配置以明文形式存储在本地 DuckDB 数据库和 Provider 存储文件中
 - 核心程序不检查或解释 Provider 存储的凭证内容
 - **Provider 是第三方代码，使用前请审查并确认其安全性**
 
@@ -163,7 +164,7 @@ Provider 提供隔离且持久化的 `BrowserContext`（Cookie 跨运行保留�
 
 ## 环境要求
 
-- Node.js 22.12+ 与 pnpm 10+
+- Node.js 22.12+ 与 pnpm 12+
 - Playwright Chromium（开发环境执行一次 `npx playwright install chromium --no-shell`；Docker 构建期与桌面端首次运行时自动处理）
 - Docker（可选）
 
