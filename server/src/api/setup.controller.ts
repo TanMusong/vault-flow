@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpException, Post } from '@nestjs/common';
-import { getSetupState, applySetup } from '../config/setup';
+import { getSetupState, applySetup } from '../startup';
 
 /**
  * First-run path setup API. Reachable before the rest of the API is ready
