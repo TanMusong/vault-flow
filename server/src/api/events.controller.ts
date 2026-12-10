@@ -1,16 +1,10 @@
 import { Controller, Sse, Query, MessageEvent } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { EventHubService } from '../events/event-hub.service';
+import { SSE_EVENT_NAMES } from '../events';
 
 @Controller('api')
 export class EventsController {
-  private readonly eventNames = [
-    'task:started', 'task:completed', 'task:failed', 'download:added',
-    'download:progress', 'scheduler:updated', 'task:paused', 'task:progress',
-    'provider:progress', 'provider:update-available', 'qrcode:update', 'qrcode:scan',
-    'environment:progress',
-  ];
-
   constructor(private readonly eventHub: EventHubService) {}
 
   @Sse('events')
@@ -18,7 +12,7 @@ export class EventsController {
     return new Observable<MessageEvent>((subscriber) => {
       const listeners: Array<{ event: string; handler: (data: unknown) => void }> = [];
 
-      for (const eventName of this.eventNames) {
+      for (const eventName of SSE_EVENT_NAMES) {
         const handler = (data: unknown) => {
           const event = data as Record<string, unknown>;
           if (taskId && event.taskId !== taskId) return;

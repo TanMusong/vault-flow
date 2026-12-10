@@ -1,26 +1,22 @@
 import { Controller, Post, Body, BadRequestException } from '@nestjs/common';
-import { randomUUID } from 'crypto';
 import { RunnerService } from '../browser/runner.service';
-import { ProviderStorageService } from '../provider/provider-storage.service';
 
+/**
+ * Config verification — a dry-run of the provider's addTask (no disk writes,
+ * stable per-site browser context); see runner.verifyTask.
+ */
 @Controller('api')
 export class VerifyController {
-  constructor(
-    private readonly runner: RunnerService,
-    private readonly providerStorage: ProviderStorageService,
-  ) {}
+  constructor(private readonly runner: RunnerService) {}
 
   @Post('verify')
   async verify(@Body() body: { site?: string; config?: Record<string, unknown> }) {
     if (!body.site) throw new BadRequestException('site required');
-    const tempId = `verify-${randomUUID()}`;
     try {
-      const result = await this.runner.addTask(body.site, body.config || {}, tempId);
+      const result = await this.runner.verifyTask(body.site, body.config || {});
       return { ok: true, username: result.name };
     } catch (err) {
       return { ok: false, error: (err as Error).message };
-    } finally {
-      this.providerStorage.deleteStorageFile(tempId);
     }
   }
 }

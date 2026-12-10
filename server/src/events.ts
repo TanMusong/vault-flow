@@ -1,6 +1,17 @@
 import { EventEmitter } from 'events';
 import type { TaskResult, DownloadData, DownloadFile } from './types';
 
+/**
+ * Single source for SSE event names. The events controller forwards exactly
+ * these — never maintain a second copy of the list.
+ */
+export const SSE_EVENT_NAMES = [
+  'task:started', 'task:completed', 'task:failed', 'download:added',
+  'download:progress', 'scheduler:updated', 'task:paused', 'task:progress',
+  'provider:progress', 'provider:update-available', 'qrcode:update', 'qrcode:scan',
+  'environment:progress',
+] as const;
+
 class EventHub extends EventEmitter {
   private static instance: EventHub;
 

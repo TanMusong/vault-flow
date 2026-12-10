@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { isRunning, runTask, addTask, deleteTask, updateTaskConfig, getQrcode, cancelQrcode, applyLoginCookies, loginTask, cleanupIfUncreated, getRunningCount, getTaskProgress } from './runner';
+import { isRunning, runTask, addTask, verifyTask, deleteTask, updateTaskConfig, getQrcode, cancelQrcode, applyLoginCookies, loginTask, cleanupIfUncreated, getRunningCount, getTaskProgress } from './runner';
 
 @Injectable()
 export class RunnerService {
   isRunning = isRunning;
   runTask = runTask;
   addTask = addTask;
+  verifyTask = verifyTask;
   deleteTask = deleteTask;
   updateTaskConfig = updateTaskConfig;
   getQrcode = getQrcode;

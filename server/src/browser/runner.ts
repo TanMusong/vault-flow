@@ -24,7 +24,7 @@ function getTaskProgress(taskId: string): { processed: number; total: number } |
 	return taskProgress.get(taskId) ?? null;
 }
 
-function createProviderContext(taskId: string, cfg: TaskConfig, site: string): ProviderContext {
+function createProviderContext(taskId: string, cfg: TaskConfig, site: string, storageOverride?: ProviderContext['storage']): ProviderContext {
 	// Per-run download event listeners (ctx.onDownloadEvent subscriptions).
 	const downloadListeners = new Set<(event: DownloadEvent) => void>();
 	return {
@@ -35,7 +35,7 @@ function createProviderContext(taskId: string, cfg: TaskConfig, site: string): P
 		version: APP_VERSION,
 		// Key is prefixed with the site so different providers can never share a context.
 		getBrowserContext: (key: string) => getBrowserContext(`${site}/${key}`),
-		storage: {
+		storage: storageOverride ?? {
 			get: <T = unknown>(key: string) => providerStorage.get<T>(taskId, key),
 			set: <T = unknown>(key: string, value: T) => providerStorage.set<T>(taskId, key, value),
 			remove: (key: string) => providerStorage.remove(taskId, key),
@@ -144,6 +144,36 @@ async function addTask(siteId: string, config: TaskConfig, taskId: string): Prom
 	if (!site) throw new Error(`Site "${siteId}" not installed`);
 
 	const ctx = createProviderContext(taskId, config, siteId);
+	const result = await site.addTask(ctx);
+
+	if (!result.success) {
+		throw new Error(result.message);
+	}
+
+	return { name: result.name };
+}
+
+/**
+ * Dry-run of provider.addTask for config verification: storage is an in-memory
+ * map (nothing touches disk, no cleanup step) and the browser context uses a
+ * stable per-site key so repeated verifies reuse one context instead of
+ * leaking one per attempt.
+ */
+async function verifyTask(siteId: string, config: TaskConfig): Promise<{ name: string }> {
+	const registered = getSite(siteId);
+	if (!registered) throw new Error(`Site "${siteId}" not registered`);
+	const site = registered.provider;
+	if (!site) throw new Error(`Site "${siteId}" not installed`);
+
+	const mem = new Map<string, unknown>();
+	const storage: ProviderContext['storage'] = {
+		get: <T>(key: string) => mem.get(key) as T | undefined,
+		set: <T>(key: string, value: T) => { void mem.set(key, value); },
+		remove: (key: string) => { void mem.delete(key); },
+		keys: () => [...mem.keys()],
+		clear: () => { mem.clear(); },
+	};
+	const ctx = createProviderContext(`verify-${siteId}`, config, siteId, storage);
 	const result = await site.addTask(ctx);
 
 	if (!result.success) {
@@ -269,4 +299,4 @@ async function cancelQrcode(siteId: string, taskId: string, cfg: TaskConfig): Pr
 	await cleanupIfUncreated(siteId, taskId);
 }
 
-export { runTask, addTask, deleteTask, updateTaskConfig, getQrcode, cancelQrcode, applyLoginCookies, loginTask, cleanupIfUncreated, isRunning, getRunningCount, getTaskProgress };
+export { runTask, addTask, verifyTask, deleteTask, updateTaskConfig, getQrcode, cancelQrcode, applyLoginCookies, loginTask, cleanupIfUncreated, isRunning, getRunningCount, getTaskProgress };

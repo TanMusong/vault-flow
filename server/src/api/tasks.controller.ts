@@ -5,6 +5,7 @@ import { SchedulerService } from '../scheduler/scheduler.service';
 import { EventHubService } from '../events/event-hub.service';
 import { ProviderStorageService } from '../provider/provider-storage.service';
 import { RegistryService } from '../browser/registry.service';
+import { maskTaskConfig, collectPasswordKeys } from '../provider/config-mask';
 import { TaskState } from '../types';
 
 function parseTaskInterval(value: unknown, fallback: number): number | null {
@@ -12,35 +13,6 @@ function parseTaskInterval(value: unknown, fallback: number): number | null {
   const interval = Number(value);
   if (!Number.isFinite(interval) || interval < 600) return null;
   return Math.floor(interval);
-}
-
-/** Collect config keys that must be masked in API responses: `password: true` or type `cookies`. */
-function collectPasswordKeys(manifestConfig: unknown[]): Set<string> {
-  const keys = new Set<string>();
-  const walk = (items: unknown[]) => {
-    for (const item of items) {
-      if (item && typeof item === 'object') {
-        const obj = item as any;
-        if ((obj.password || obj.type === 'cookies') && obj.key) keys.add(obj.key);
-        if (obj.on) walk(obj.on);
-        if (obj.off) walk(obj.off);
-      }
-    }
-  };
-  walk(manifestConfig);
-  return keys;
-}
-
-/** Return a copy of the task with password-flagged config values replaced by ''. */
-function maskTaskConfig(task: { config?: Record<string, unknown>; site: string }, manifestConfig?: unknown[]): typeof task {
-  if (!manifestConfig || !task.config) return task;
-  const pwKeys = collectPasswordKeys(manifestConfig);
-  if (pwKeys.size === 0) return task;
-  const masked = { ...task.config };
-  for (const key of pwKeys) {
-    if (masked[key] !== undefined) masked[key] = '';
-  }
-  return { ...task, config: masked };
 }
 
 @Controller('api')
