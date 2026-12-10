@@ -35,7 +35,7 @@ export function dropTaskIndex(taskId: string): void {
 
 export async function loadPostIndex(): Promise<void> {
 	postIndex.clear();
-	const rows = await duck.all<{ task_id: string; post_id: string; has_success: boolean }>(
+	const rows = await duck.downloads.all<{ task_id: string; post_id: string; has_success: boolean }>(
 		`SELECT task_id, post_id, bool_or(state = 1) AS has_success FROM downloads GROUP BY task_id, post_id`
 	);
 	for (const row of rows) {

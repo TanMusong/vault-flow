@@ -2,8 +2,21 @@ import { DuckDBInstance, DuckDBConnection } from '@duckdb/node-api';
 import type { DuckDBValue } from '@duckdb/node-api';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-let instance: DuckDBInstance | null = null;
-let conn: DuckDBConnection | null = null;
+/**
+ * Three database files (blast-radius isolation — one corrupt file must not
+ * take the others down):
+ *   core      — tasks + stats (critical config, fail fast when corrupt)
+ *   downloads — download history (rebuilt from disk if corrupt)
+ *   logs      — log lines (disposable when corrupt)
+ *
+ * Every statement is serialized on one write chain; DuckDB's node binding
+ * rejects a statement started while another is executing.
+ */
+
+export type DbName = 'core' | 'downloads' | 'logs';
+
+const instances = new Map<DbName, DuckDBInstance>();
+const conns = new Map<DbName, DuckDBConnection>();
 
 export type SqlParam = string | number | bigint | boolean | null | undefined;
 export type SqlRow = Record<string, unknown>;
@@ -20,10 +33,6 @@ function normalizeValue(value: unknown): unknown {
 			: value;
 	}
 	return value;
-}
-
-function normalizeParams(params: SqlParam[]): DuckDBValue[] {
-	return params.map(toBindValue);
 }
 
 /**
@@ -47,80 +56,10 @@ function normalizeRow(row: Record<string, unknown>): SqlRow {
 	return out;
 }
 
-export function getConnection(): DuckDBConnection {
-	if (!conn) throw new Error('DuckDB connection is not open');
-	return conn;
-}
-
-export async function open(dbPath: string): Promise<void> {
-	if (conn) return;
-	instance = await DuckDBInstance.create(dbPath);
-	conn = await instance.connect();
-	// Crash safety (production OOM-kill incident): DuckDB checkpoints into the
-	// main file every 16 MiB of WAL by default — a SIGKILL mid-checkpoint tears
-	// main-file blocks (checksum corruption). Deferring checkpoints keeps the
-	// main file written only at clean shutdown; an abnormal kill then only
-	// risks the WAL tail, which is discarded on replay.
-	await conn.run(`SET checkpoint_threshold = '1GB'`);
-	// Bound the buffer pool: the default (80% of RAM) lets DuckDB starve a
-	// small container/VM and get the process OOM-killed.
-	await conn.run(`SET memory_limit = '256MB'`);
-}
-
-export function close(): void {
-	// Close must never throw: on a corrupt file the shutdown checkpoint can
-	// fail, and swallowing that still releases the handle for the next start.
-	try {
-		conn?.closeSync();
-		instance?.closeSync();
-	} catch (err) {
-		console.error('[duck] close failed:', err);
-	}
-	conn = null;
-	instance = null;
-}
-
-/** Run a statement (or a `;`-separated batch) and discard any result. */
-export async function exec(sql: string): Promise<void> {
-	await enqueue(() => getConnection().run(sql));
-}
-
-/** Run a statement and report how many rows it changed. */
-export async function run(sql: string, params: SqlParam[] = []): Promise<number> {
-	return enqueue(async () => {
-		const reader = await getConnection().runAndReadAll(sql, normalizeParams(params));
-		return reader.rowsChanged;
-	});
-}
-
-/** Run a query and return every row as a plain object. */
-export async function all<T = SqlRow>(sql: string, params: SqlParam[] = []): Promise<T[]> {
-	return enqueue(async () => {
-		const reader = await getConnection().runAndReadAll(sql, normalizeParams(params));
-		return reader.getRowObjects().map(normalizeRow) as T[];
-	});
-}
-
-/** Run a query and return the first row, or undefined. */
-export async function get<T = SqlRow>(sql: string, params: SqlParam[] = []): Promise<T | undefined> {
-	const rows = await all<T>(sql, params);
-	return rows[0];
-}
-
-/** Run a single-value aggregate query and return the number. */
-export async function count(sql: string, params: SqlParam[] = []): Promise<number> {
-	const row = await get<Record<string, unknown>>(sql, params);
-	if (!row) return 0;
-	const value = Object.values(row)[0];
-	return typeof value === 'number' ? value : Number(value ?? 0);
-}
-
 /**
- * Serialize every statement. DuckDB's node binding rejects a statement started
- * while another is still executing ("Failed to execute prepared statement"), so
- * reads go through the same queue as writes. `inWrite` lets operations running
- * inside `write()`'s serialized section (which perform their own reads) execute
- * directly instead of dead-locking on the queue.
+ * Serialize every statement across all three files. `inWrite` lets operations
+ * running inside `write()`'s serialized section (which perform their own
+ * reads) execute directly instead of dead-locking on the queue.
  */
 const inWrite = new AsyncLocalStorage<boolean>();
 let writeChain: Promise<unknown> = Promise.resolve();
@@ -141,4 +80,81 @@ export function write<T>(fn: () => Promise<T>): Promise<T> {
 
 export async function drain(): Promise<void> {
 	await writeChain;
+}
+
+function conn(name: DbName): DuckDBConnection {
+	const c = conns.get(name);
+	if (!c) throw new Error(`DuckDB connection "${name}" is not open`);
+	return c;
+}
+
+/** Open (or replace) one database file. */
+export async function openDatabase(name: DbName, dbPath: string): Promise<void> {
+	if (conns.has(name)) return;
+	const instance = await DuckDBInstance.create(dbPath);
+	const c = await instance.connect();
+	instances.set(name, instance);
+	conns.set(name, c);
+}
+
+export interface DbHandle {
+	exec(sql: string): Promise<void>;
+	run(sql: string, params?: SqlParam[]): Promise<number>;
+	all<T = SqlRow>(sql: string, params?: SqlParam[]): Promise<T[]>;
+	get<T = SqlRow>(sql: string, params?: SqlParam[]): Promise<T | undefined>;
+	count(sql: string, params?: SqlParam[]): Promise<number>;
+}
+
+function makeHandle(name: DbName): DbHandle {
+	return {
+		async exec(sql: string): Promise<void> {
+			await enqueue(() => conn(name).run(sql));
+		},
+		async run(sql: string, params: SqlParam[] = []): Promise<number> {
+			return enqueue(async () => {
+				const reader = await conn(name).runAndReadAll(sql, params.map(toBindValue));
+				return reader.rowsChanged;
+			});
+		},
+		async all<T = SqlRow>(sql: string, params: SqlParam[] = []): Promise<T[]> {
+			return enqueue(async () => {
+				const reader = await conn(name).runAndReadAll(sql, params.map(toBindValue));
+				return reader.getRowObjects().map(normalizeRow) as T[];
+			});
+		},
+		async get<T = SqlRow>(sql: string, params: SqlParam[] = []): Promise<T | undefined> {
+			const rows = await this.all<T>(sql, params);
+			return rows[0];
+		},
+		async count(sql: string, params: SqlParam[] = []): Promise<number> {
+			const row = await this.get<Record<string, unknown>>(sql, params);
+			if (!row) return 0;
+			const value = Object.values(row)[0];
+			return typeof value === 'number' ? value : Number(value ?? 0);
+		},
+	};
+}
+
+/** Per-file query handles — domain modules pick the right one. */
+export const core = makeHandle('core');
+export const downloads = makeHandle('downloads');
+export const logs = makeHandle('logs');
+
+export async function closeDatabase(name: DbName): Promise<void> {
+	const c = conns.get(name);
+	if (!c) return;
+	try {
+		c.closeSync();
+		instances.get(name)?.closeSync();
+	} catch (err) {
+		console.error(`[duck] close ${name} failed:`, err);
+	}
+	conns.delete(name);
+	instances.delete(name);
+}
+
+export async function closeAll(): Promise<void> {
+	for (const name of [...conns.keys()]) {
+		await closeDatabase(name);
+	}
 }

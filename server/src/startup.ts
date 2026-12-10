@@ -104,5 +104,5 @@ export async function runStartupSequence(app: NestExpressApplication): Promise<v
 /** Flush queued writes and close DuckDB — see the shutdown path in main. */
 export async function flushDatabase(): Promise<void> {
 	await duck.drain().catch(() => {});
-	duck.close();
+	duck.closeAll();
 }

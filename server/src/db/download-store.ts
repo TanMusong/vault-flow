@@ -1,31 +1,47 @@
 import * as duck from './duck';
 import { safeJsonParse, mapUnifiedRow } from './rows';
 import { indexEntry, getPostEntry, dropTaskIndex } from './post-index';
-import { getTasks } from './task-store';
 import { applyStats } from './stats-store';
 import { reportWriteFailure } from './corruption';
 import type { DownloadData, DownloadRecord, DownloadFile } from '../types';
 
-// ─── Downloads ──────────────────────────────────────────────────────
+// ─── Downloads (one row per task+post) ──────────────────────────────
 
 export function addDownload(taskId: string, data: DownloadData): void {
 	// Update the sync index before yielding so providers that call
 	// hasPostDownloadRecord() straight afterwards get the right answer.
+	// One row per post: the latest write wins (the record holds one state).
 	const entry = indexEntry(taskId, data.id);
 	entry.hasAny = true;
-	if (data.state === 1) entry.hasSuccess = true;
+	entry.hasSuccess = data.state === 1;
 
 	void duck
 		.write(async () => {
-			await duck.run(
-				`INSERT INTO downloads (id, task_id, post_id, author, author_id, "desc", state, state_message, files_json, data_json, created_at)
-				 VALUES (nextval('downloads_id_seq'), ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime(now(), '%Y-%m-%d %H:%M:%S'))`,
-				[
-					taskId, data.id, data.author, data.authorId, data.desc,
-					data.state, data.stateMessage,
-					JSON.stringify(data.files || []), JSON.stringify(data.dataJson || {})
-				]
+			const existing = await duck.downloads.get<{ id: number }>(
+				'SELECT id FROM downloads WHERE task_id = ? AND post_id = ?',
+				[taskId, data.id],
 			);
+			if (existing) {
+				await duck.downloads.run(
+					`UPDATE downloads SET author = ?, author_id = ?, "desc" = ?, state = ?, state_message = ?, files_json = ?, data_json = ? WHERE id = ?`,
+					[
+						data.author, data.authorId, data.desc,
+						data.state, data.stateMessage,
+						JSON.stringify(data.files || []), JSON.stringify(data.dataJson || {}),
+						existing.id,
+					],
+				);
+			} else {
+				await duck.downloads.run(
+					`INSERT INTO downloads (id, task_id, post_id, author, author_id, "desc", state, state_message, files_json, data_json, created_at)
+					 VALUES (nextval('downloads_id_seq'), ?, ?, ?, ?, ?, ?, ?, ?, ?, strftime(now(), '%Y-%m-%d %H:%M:%S'))`,
+					[
+						taskId, data.id, data.author, data.authorId, data.desc,
+						data.state, data.stateMessage,
+						JSON.stringify(data.files || []), JSON.stringify(data.dataJson || {})
+					]
+				);
+			}
 			if (data.state === 1) {
 				const fileSize = (data.files || []).reduce((sum, f) => sum + (f.fileSize || 0), 0);
 				await applyStats(1, fileSize, taskId);
@@ -45,7 +61,7 @@ export function updateDownload(taskId: string, postId: string, data: { state?: n
 
 	void duck
 		.write(async () => {
-			const current = await duck.get<{ state: number; files_json: string }>(
+			const current = await duck.downloads.get<{ state: number; files_json: string }>(
 				'SELECT state, files_json FROM downloads WHERE task_id = ? AND post_id = ? ORDER BY id DESC LIMIT 1',
 				[taskId, postId]
 			);
@@ -57,7 +73,7 @@ export function updateDownload(taskId: string, postId: string, data: { state?: n
 			if (data.files !== undefined) { fields.push('files_json = ?'); values.push(JSON.stringify(data.files)); }
 			if (fields.length === 0) return;
 			values.push(taskId, postId);
-			await duck.run(`UPDATE downloads SET ${fields.join(', ')} WHERE task_id = ? AND post_id = ?`, values);
+			await duck.downloads.run(`UPDATE downloads SET ${fields.join(', ')} WHERE task_id = ? AND post_id = ?`, values);
 
 			if (data.state !== undefined && current) {
 				const wasSuccess = current.state === 1;
@@ -77,7 +93,7 @@ export function updateDownload(taskId: string, postId: string, data: { state?: n
 }
 
 export async function fixStaleDownloading(taskId: string): Promise<number> {
-	return duck.run(
+	return duck.downloads.run(
 		`UPDATE downloads SET state = 2, state_message = ? WHERE task_id = ? AND state = 3`,
 		['status.interrupted', taskId]
 	);
@@ -92,7 +108,7 @@ export async function fixStaleDownloading(taskId: string): Promise<number> {
  * caller disambiguate identical filenames across download subdirectories.
  */
 export async function getDownloadByPost(taskId: string, postId: string): Promise<{ files: DownloadFile[]; author: string; authorId: string } | null> {
-	const row = await duck.get<{ files_json: string; author: string; author_id: string }>(
+	const row = await duck.downloads.get<{ files_json: string; author: string; author_id: string }>(
 		'SELECT files_json, author, author_id FROM downloads WHERE task_id = ? AND post_id = ? ORDER BY id DESC LIMIT 1',
 		[taskId, postId]
 	);
@@ -105,7 +121,7 @@ export async function getDownloadByPost(taskId: string, postId: string): Promise
 }
 
 export async function clearDownloads(taskId: string): Promise<void> {
-	await duck.write(() => duck.run('DELETE FROM downloads WHERE task_id = ?', [taskId]));
+	await duck.write(() => duck.downloads.run('DELETE FROM downloads WHERE task_id = ?', [taskId]));
 	dropTaskIndex(taskId);
 }
 
@@ -128,12 +144,15 @@ export function hasSuccessfulDownload(taskId: string, postId: string): boolean {
 export async function getUnifiedDownloads(opts: { limit: number; offset?: number; taskId?: string }): Promise<{ items: Array<DownloadRecord & { taskId: string; taskName: string; taskSite: string }>; total: number }> {
 	const where = opts.taskId ? 'WHERE task_id = ?' : '';
 	const params = opts.taskId ? [opts.taskId] : [];
-	const total = await duck.count(`SELECT count(*) AS c FROM downloads ${where}`, params);
-	const rows = await duck.all<Record<string, unknown>>(
+	const total = await duck.downloads.count(`SELECT count(*) AS c FROM downloads ${where}`, params);
+	const rows = await duck.downloads.all<Record<string, unknown>>(
 		`SELECT * FROM downloads ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
 		[...params, opts.limit, opts.offset || 0],
 	);
 	const taskMap = new Map<string, { name: string; site: string }>();
-	for (const t of await getTasks()) taskMap.set(t.id, { name: t.name, site: t.site });
+	// Cross-file read: task names live in core.duckdb. The domains must not
+	// import each other (cycle), so the join reads the tasks table directly.
+	const taskRows = await duck.core.all<{ id: string; name: string; site: string }>('SELECT id, name, site FROM tasks');
+	for (const t of taskRows) taskMap.set(t.id, { name: t.name, site: t.site });
 	return { items: rows.map((r) => mapUnifiedRow(r, taskMap)), total };
 }

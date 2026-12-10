@@ -43,7 +43,7 @@ export class AppModule implements OnModuleDestroy, BeforeApplicationShutdown, On
       // slower and must not eat the grace period before SIGKILL lands mid-write.
       stopScheduler();
       await withTimeout(duck.drain());
-      duck.close();
+      duck.closeAll();
       syncLog('[shutdown] scheduler stopped, database flushed and closed');
       // Persist browser login state and close the Playwright browser (best-effort).
       await withTimeout(shutdownBrowser().catch(() => {}));
