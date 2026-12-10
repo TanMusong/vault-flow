@@ -259,6 +259,9 @@ import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { t, getLocale } from '../locales/index';
 import { safeUrl } from '../utils';
+import { useNow } from '../composables/useNow';
+import { useEventStream } from '../composables/useEventStream';
+import { formatInterval, formatSize, taskCountdownText, applyApiProgress, applyProgressEvent } from '../composables/taskDisplay';
 
 const route = useRoute();
 const router = useRouter();
@@ -448,35 +451,9 @@ async function deleteTask() {
   });
 }
 
-const countdownText = computed(() => {
-  if (!task.value || isDownloading.value || task.value.paused) return '';
-  const diff = new Date(task.value.next_run).getTime() - now.value;
-  if (diff <= 0) return '';
-  const m = Math.floor(diff / 60000);
-  const h = Math.floor(m / 60);
-  return h > 0 ? `${h}h ${m % 60}m` : `${m}m`;
-});
+const countdownText = computed(() => (task.value ? taskCountdownText(task.value, now.value) : ''));
 
 const hasMore = computed(() => downloads.value.length < totalDownloads.value);
-
-function formatInterval(seconds: number) {
-  const d = Math.floor(seconds / 86400);
-  const h = Math.floor((seconds % 86400) / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const parts = [];
-  if (d > 0) parts.push(d + t('unit.days'));
-  if (h > 0) parts.push(h + t('unit.hours'));
-  if (m > 0) parts.push(m + t('unit.minutes'));
-  return parts.join(' ') || '0' + t('unit.minutes');
-}
-
-function formatSize(bytes: number) {
-  if (!bytes) return '0 B';
-  if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(1) + ' GB';
-  if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
-  if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KB';
-  return bytes + ' B';
-}
 
 function downloadIcon(d: any) {
   if (!d.files || d.files.length === 0) return 'fa-solid fa-file';
@@ -536,9 +513,7 @@ async function loadTask() {
     ]);
     if (taskRes.ok) task.value = await taskRes.json();
     // Run progress is server-authoritative — restores after a page refresh.
-    if (task.value?.progress) {
-      task.value._progress = task.value.progress.processed + '/' + task.value.progress.total;
-    }
+    if (task.value) applyApiProgress([task.value]);
     const providers = await providersRes.json();
     const map: Record<string, any> = {};
     for (const p of providers) { map[p.id] = p; }
@@ -581,11 +556,8 @@ async function clearDownloads() {
   totalDownloads.value = 0;
 }
 
-let eventSource: EventSource | null = null;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
-let nowTimer: ReturnType<typeof setInterval>;
-const now = ref(Date.now());
+const now = useNow();
 
 /**
  * Collapse a burst of progress events into a single reload. While a task is
@@ -600,35 +572,23 @@ function scheduleDownloadsRefresh() {
   }, 500);
 }
 
-function connectSSE() {
-  if (eventSource) eventSource.close();
-  const id = route.params.id as string;
-  eventSource = new EventSource(`/api/events?taskId=${id}`);
-  eventSource.addEventListener('task:started', () => { loadTask(); });
-  eventSource.addEventListener('task:completed', () => { loadTask(); loadDownloads(); });
-  eventSource.addEventListener('task:failed', () => { loadTask(); loadDownloads(); });
-  eventSource.addEventListener('task:paused', () => { loadTask(); });
-  eventSource.addEventListener('download:added', () => { loadDownloads(); loadTask(); });
-  eventSource.addEventListener('download:progress', scheduleDownloadsRefresh);
-  eventSource.addEventListener('task:progress', (e: MessageEvent) => {
-    try {
-      const data = JSON.parse(e.data);
-      if (data.taskId === id) {
-        task.value._progress = data.processed + '/' + data.total;
-      }
-    } catch {}
-  });
-  eventSource.onerror = () => {
-    eventSource?.close();
-    reconnectTimer = setTimeout(connectSSE, 3000);
-  };
-}
+useEventStream({
+  'task:started': () => { loadTask(); },
+  'task:completed': () => { loadTask(); loadDownloads(); },
+  'task:failed': () => { loadTask(); loadDownloads(); },
+  'task:paused': () => { loadTask(); },
+  'download:added': () => { loadDownloads(); loadTask(); },
+  'download:progress': () => { scheduleDownloadsRefresh(); },
+  'task:progress': (data) => {
+    if (data.taskId === route.params.id && task.value) {
+      applyProgressEvent([task.value], data);
+    }
+  },
+});
 
 onMounted(() => {
   loadTask();
   loadDownloads();
-  connectSSE();
-  nowTimer = setInterval(() => { now.value = Date.now(); }, 1000);
 });
 
 watch(() => route.params.id, () => {
@@ -638,7 +598,6 @@ watch(() => route.params.id, () => {
   loadTask();
   loadDownloads();
   taskLogs.value = [];
-  connectSSE();
 });
 
 watch(activeTab, (tab) => {
@@ -647,9 +606,6 @@ watch(activeTab, (tab) => {
 });
 
 onUnmounted(() => {
-  eventSource?.close();
-  clearInterval(nowTimer);
-  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
 });
 </script>

@@ -143,6 +143,8 @@ import LoginDialog from './components/LoginDialog.vue';
 import BootstrapScreen from './components/BootstrapScreen.vue';
 import SetupWizard from './components/SetupWizard.vue';
 import EnvironmentOverlay from './components/EnvironmentOverlay.vue';
+import { useNow } from './composables/useNow';
+import { useEventStream } from './composables/useEventStream';
 import type { BootstrapStatus } from './utils';
 
 const route = useRoute();
@@ -266,9 +268,6 @@ function toggleSidebar() {
   localStorage.setItem('sidebar_expanded', String(sidebarExpanded.value));
 }
 
-let eventSource: EventSource | null = null;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-let nowTimer: ReturnType<typeof setInterval>;
 let bootstrapTimer: ReturnType<typeof setTimeout> | null = null;
 
 const bootstrapStatus = ref<BootstrapStatus | null>(null);
@@ -327,10 +326,7 @@ function startApp() {
       providerHasUpdate.value = data.some((p: any) => p.update);
     }).catch(() => {});
   });
-  // Local countdown timer (1s)
-  nowTimer = setInterval(() => { now.value = Date.now(); }, 1000);
-  // SSE connection
-  connectSSE();
+  // Local countdown timer (1s) is owned by useNow
 }
 
 function onResize() {
@@ -353,9 +349,6 @@ onMounted(async () => {
   pollBootstrapStatus();
 });
 onUnmounted(() => {
-  clearInterval(nowTimer);
-  eventSource?.close();
-  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   if (bootstrapTimer) { clearTimeout(bootstrapTimer); bootstrapTimer = null; }
   window.removeEventListener('resize', onResize);
 });
@@ -383,24 +376,16 @@ function formatUptime(ms: number) {
   return parts.join(' ');
 }
 
-function connectSSE() {
-  if (eventSource) eventSource.close();
-  eventSource = new EventSource('/api/events');
+useEventStream({
   // Sidebar stats update on task completion/failure
-  eventSource.addEventListener('task:completed', () => { fetchSidebarStats(); if (route.name === 'detail' && detailTask.value) fetchDetailTask(detailTask.value.id); });
-  eventSource.addEventListener('task:failed', () => { fetchSidebarStats(); if (route.name === 'detail' && detailTask.value) fetchDetailTask(detailTask.value.id); });
+  'task:completed': () => { fetchSidebarStats(); if (route.name === 'detail' && detailTask.value) fetchDetailTask(detailTask.value.id); },
+  'task:failed': () => { fetchSidebarStats(); if (route.name === 'detail' && detailTask.value) fetchDetailTask(detailTask.value.id); },
   // Detail page updates
-  eventSource.addEventListener('task:started', () => { if (route.name === 'detail' && detailTask.value) fetchDetailTask(detailTask.value.id); });
-  eventSource.addEventListener('task:paused', () => { if (route.name === 'detail' && detailTask.value) fetchDetailTask(detailTask.value.id); });
-  eventSource.addEventListener('scheduler:updated', () => { if (route.name === 'detail' && detailTask.value) fetchDetailTask(detailTask.value.id); });
-  eventSource.addEventListener('provider:update-available', () => { providerHasUpdate.value = true; });
-  eventSource.onerror = () => {
-    eventSource?.close();
-    reconnectTimer = setTimeout(connectSSE, 3000);
-  };
-}
-
-const pageTitle = computed(() => {
+  'task:started': () => { if (route.name === 'detail' && detailTask.value) fetchDetailTask(detailTask.value.id); },
+  'task:paused': () => { if (route.name === 'detail' && detailTask.value) fetchDetailTask(detailTask.value.id); },
+  'scheduler:updated': () => { if (route.name === 'detail' && detailTask.value) fetchDetailTask(detailTask.value.id); },
+  'provider:update-available': () => { providerHasUpdate.value = true; },
+});const pageTitle = computed(() => {
   if (route.name === 'tasks') return 'page.tasks';
   if (route.name === 'logs') return 'page.logs';
   if (route.name === 'settings') return 'page.settings';
@@ -427,7 +412,7 @@ const showNewTaskBtn = computed(() => {
 // Detail page task data
 const detailTask = ref<any>(null);
 const showLoginDialog = ref(false);
-const now = ref(Date.now());
+const now = useNow();
 
 const isDetailDownloading = computed(() => {
   if (!detailTask.value || detailTask.value.paused) return false;

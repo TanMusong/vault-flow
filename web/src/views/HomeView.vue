@@ -39,32 +39,7 @@
       <div class="task-list">
         <div v-if="tasksLoading" class="empty-state" v-t="'empty.loading'"></div>
         <div v-else-if="tasks.length === 0" class="empty-state" v-t="'empty.no_tasks'"></div>
-        <div v-for="task in tasks" :key="task.id" class="task-row" @click="router.push('/detail/' + task.id)">
-          <div class="task-row-icon">
-            <img :src="'/api/providers/' + task.site + '/icon'" class="task-row-icon-img">
-          </div>
-          <div class="task-row-info">
-            <div class="task-row-name">{{ task.name }}</div>
-            <div class="task-row-meta">
-              <span>{{ getSiteName(task.site) }}</span>
-              <span v-if="task.interval" class="task-row-interval">{{ formatInterval(task.interval) }}</span>
-            </div>
-          </div>
-          <div class="task-row-progress">
-            <div class="task-row-status" :style="{ color: isDownloading(task) ? '#4caf50' : task.last_state === 2 || task.run_state === 2 ? '#ff9800' : '#95989e' }">
-              {{ isDownloading(task) ? t('status.downloading') : task.last_state === 2 ? t('status.login_expired') : task.run_state === 2 ? t('status.waiting') : task.paused ? t('status.paused') : t('status.idle') }}
-              <span v-if="!isDownloading(task) && !task.paused && task.last_state !== 2 && task.next_run && task.run_state !== 2" class="task-row-countdown">{{ countdownText(task) }}</span>
-              <span v-if="isDownloading(task)" class="task-row-progress-count">{{ task._progress && task._progress !== '0/0' ? task._progress : '' }}</span>
-            </div>
-            <div class="task-row-bar" :class="isDownloading(task) ? 'active' : 'idle'">
-              <div v-if="isDownloading(task)" class="task-row-bar-fill" :style="{ width: progressPercent(task) }"></div>
-            </div>
-          </div>
-          <div class="task-row-buttons">
-            <span v-if="task.last_state !== 2" class="task-row-last-result success"><i class="fa-solid fa-check"></i> <span v-t="'status.normal'"></span></span>
-            <span v-else class="task-row-last-result expired"><i class="fa-solid fa-user-lock"></i> <span v-t="'status.login_expired'"></span></span>
-          </div>
-        </div>
+        <TaskRow v-for="task in tasks" :key="task.id" :task="task" :site-name="getSiteName(task.site)" @open="router.push('/detail/' + task.id)" />
       </div>
     </div>
 
@@ -147,6 +122,9 @@ import { useRouter } from 'vue-router';
 import { t, getLocale } from '../locales/index';
 import { safeUrl } from '../utils';
 import MarqueeLine from '../components/MarqueeLine.vue';
+import TaskRow from '../components/TaskRow.vue';
+import { useEventStream } from '../composables/useEventStream';
+import { formatSize, applyApiProgress, applyProgressEvent } from '../composables/taskDisplay';
 
 const router = useRouter();
 
@@ -160,7 +138,6 @@ const downloadsLoading = ref(true);
 const stats = ref<Stat>({ total: 0, enabled: 0, running: 0, completed: 0, totalSize: '0 B' });
 const tasks = ref<Task[]>([]);
 const downloads = ref<Download[]>([]);
-const now = ref(Date.now());
 const selectedDownload = ref<any>(null);
 const mediaIndex = ref(0);
 const showJson = ref(false);
@@ -195,13 +172,6 @@ function formatTimeShort(timeStr: string) {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
-function formatSize(bytes: number) {
-  if (!bytes) return '0 B';
-  if (bytes >= 1073741824) return (bytes / 1073741824).toFixed(1) + ' GB';
-  if (bytes >= 1048576) return (bytes / 1048576).toFixed(1) + ' MB';
-  if (bytes >= 1024) return (bytes / 1024).toFixed(1) + ' KB';
-  return bytes + ' B';
-}
 
 const overlayFiles = computed(() => {
   if (!selectedDownload.value?.files) return [];
@@ -212,33 +182,6 @@ const currentMedia = computed(() => {
 });
 function prevMedia() { if (mediaIndex.value > 0) mediaIndex.value--; }
 function nextMedia() { if (mediaIndex.value < overlayFiles.value.length - 1) mediaIndex.value++; }
-
-function isDownloading(task: Task) { return task.run_state === 1 && !task.paused; }
-function progressPercent(task: Task): string {
-  if (!task._progress) return '0%';
-  const [done, total] = task._progress.split('/').map(Number);
-  if (!total || total === 0) return '0%';
-  return Math.min(100, Math.round((done / total) * 100)) + '%';
-}
-
-function formatCountdown(ms: number) {
-  if (ms <= 0) return t('status.downloading');
-  const totalSec = Math.floor(ms / 1000);
-  const h = Math.floor(totalSec / 3600);
-  const m = Math.floor((totalSec % 3600) / 60);
-  const s = totalSec % 60;
-  if (h > 0) return h + 'h ' + m + 'm';
-  if (m > 0) return m + 'm ' + s + 's';
-  return s + 's';
-}
-
-function countdownText(task: Task) {
-  if (isDownloading(task) || task.paused || task.last_state === 2) return '';
-  if (!task.next_run) return '';
-  const diff = new Date(task.next_run).getTime() - now.value;
-  if (diff <= 0) return t('status.downloading');
-  return formatCountdown(diff);
-}
 
 function downloadIcon(d: Download) {
   if (!d.files || d.files.length === 0) return 'fa-solid fa-file';
@@ -259,21 +202,6 @@ function resourceText(d: Download) {
   return parts.join(' · ') || '-';
 }
 
-function formatInterval(s: number) {
-  const d = Math.floor(s / 86400);
-  const h = Math.floor((s % 86400) / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const parts = [];
-  if (d > 0) parts.push(d + t('unit.days'));
-  if (h > 0) parts.push(h + t('unit.hours'));
-  if (m > 0) parts.push(m + t('unit.minutes'));
-  return parts.join(' ') || '0' + t('unit.minutes');
-}
-
-let countdownTimer: ReturnType<typeof setInterval>;
-let eventSource: EventSource | null = null;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-
 // Drives the narrow-screen download row layout and its compact timestamp.
 const narrowQuery = window.matchMedia('(max-width: 768px)');
 const isNarrow = ref(narrowQuery.matches);
@@ -291,9 +219,7 @@ async function refresh() {
     tasks.value = await tasksRes.json();
     // Run progress is server-authoritative — restores the bar after a page
     // refresh instead of waiting for the next SSE progress event.
-    for (const t of tasks.value) {
-      if (t.progress) t._progress = t.progress.processed + '/' + t.progress.total;
-    }
+    applyApiProgress(tasks.value);
     downloads.value = (await dlRes.json()).items;
     const providers = await providersRes.json();
     const map: Record<string, string | Record<string, string>> = {};
@@ -305,44 +231,24 @@ async function refresh() {
   downloadsLoading.value = false;
 }
 
-function connectSSE() {
-  if (eventSource) eventSource.close();
-  eventSource = new EventSource('/api/events');
-
-  eventSource.addEventListener('task:started', () => { refresh(); });
-  eventSource.addEventListener('task:completed', () => { refresh(); });
-  eventSource.addEventListener('task:failed', () => { refresh(); });
-  eventSource.addEventListener('task:paused', () => { refresh(); });
-  eventSource.addEventListener('scheduler:updated', () => { refresh(); });
-
-  eventSource.addEventListener('task:progress', (e: MessageEvent) => {
-    try {
-      const data = JSON.parse(e.data);
-      const task = tasks.value.find(t => t.id === data.taskId);
-      if (task) {
-        task._progress = data.processed + '/' + data.total;
-        // Trigger reactivity
-        tasks.value = [...tasks.value];
-      }
-    } catch {}
-  });
-
-  eventSource.onerror = () => {
-    eventSource?.close();
-    reconnectTimer = setTimeout(connectSSE, 3000);
-  };
-}
+useEventStream({
+  'task:started': () => { refresh(); },
+  'task:completed': () => { refresh(); },
+  'task:failed': () => { refresh(); },
+  'task:paused': () => { refresh(); },
+  'scheduler:updated': () => { refresh(); },
+  'task:progress': (data) => {
+    applyProgressEvent(tasks.value, data);
+    // Trigger reactivity
+    tasks.value = [...tasks.value];
+  },
+});
 
 onMounted(() => {
   refresh();
-  countdownTimer = setInterval(() => { now.value = Date.now(); }, 1000);
-  connectSSE();
   narrowQuery.addEventListener('change', onNarrowChange);
 });
 onUnmounted(() => {
-  clearInterval(countdownTimer);
-  eventSource?.close();
-  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   narrowQuery.removeEventListener('change', onNarrowChange);
 });
 </script>

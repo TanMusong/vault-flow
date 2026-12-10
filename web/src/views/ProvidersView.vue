@@ -79,6 +79,7 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from 'vue';
 import { t, getLocale } from '../locales/index';
+import { useEventStream } from '../composables/useEventStream';
 
 interface Provider {
   id: string;
@@ -113,8 +114,6 @@ const downloadProgress = ref(0);
 // polling cleanup must not clear the progress UI during it.
 const installInFlight = ref(false);
 
-let eventSource: EventSource | null = null;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let restoreTimer: ReturnType<typeof setInterval> | null = null;
 
 // While an install is shown as running (especially one restored after a
@@ -264,28 +263,19 @@ async function doUpdate(provider: Provider) {
   }
 }
 
-function connectSSE() {
-  eventSource = new EventSource('/api/events');
-  eventSource.addEventListener('provider:progress', (e) => {
-    const data = JSON.parse(e.data);
+useEventStream({
+  'provider:progress': (data) => {
     if (data.id === downloadingId.value) {
       downloadProgress.value = data.progress;
     }
-  });
-  eventSource.onerror = () => {
-    eventSource?.close();
-    reconnectTimer = setTimeout(connectSSE, 5000);
-  };
-}
+  },
+});
 
 onMounted(() => {
   fetchProviders();
-  connectSSE();
 });
 
 onUnmounted(() => {
-  eventSource?.close();
-  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
   if (restoreTimer) { clearInterval(restoreTimer); restoreTimer = null; }
 });
 </script>
