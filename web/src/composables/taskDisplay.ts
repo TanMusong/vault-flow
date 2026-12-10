@@ -74,3 +74,30 @@ export function applyProgressEvent(tasks: TaskLike[], data: { taskId: string; pr
   const task = tasks.find((t) => (t as { id?: string }).id === data.taskId);
   if (task) task._progress = `${data.processed}/${data.total}`;
 }
+
+/** Icon for a download row — derived from its media mix. */
+export function downloadIcon(d: { files?: { type?: string }[] }): string {
+  if (!d.files || d.files.length === 0) return 'fa-solid fa-file';
+  const hasVideo = d.files.some((f) => f.type === 'video');
+  const hasImage = d.files.some((f) => f.type === 'image');
+  if (hasVideo && hasImage) return 'fa-solid fa-layer-group';
+  if (hasVideo) return 'fa-solid fa-video';
+  return 'fa-solid fa-image';
+}
+
+/** Short "N photos · M videos" summary for a download row. */
+export function resourceText(d: { files?: { type?: string }[] }): string {
+  if (!d.files) return '-';
+  let photos = 0, videos = 0;
+  d.files.forEach((f) => { if (f.type === 'image') photos++; else if (f.type === 'video') videos++; });
+  const parts: string[] = [];
+  if (photos > 0) parts.push(photos + ' ' + t(photos === 1 ? 'count.photo' : 'count.photos'));
+  if (videos > 0) parts.push(videos + ' ' + t(videos === 1 ? 'count.video' : 'count.videos'));
+  return parts.join(' · ') || '-';
+}
+
+/** Localized timestamp — API times are UTC without the Z suffix. */
+export function formatTime(timeStr: string): string {
+  if (!timeStr) return '';
+  return new Date(timeStr + 'Z').toLocaleString();
+}

@@ -8,263 +8,49 @@
       </div>
     </div>
 
-    <div v-if="activeTab === 'overview'" class="detail-overview">
-      <div class="detail-overview-left">
-        <div class="card">
-          <div class="card-header">
-            <h3 class="card-title" v-t="'detail.task_status'"></h3>
-          </div>
-          <div class="detail-stats-grid">
-            <div class="detail-stat-item">
-              <div class="detail-stat-label" v-t="'detail.status_label'"></div>
-              <div class="detail-stat-value" :style="{ color: task.last_state === 2 ? '#ff9800' : '#4caf50' }">{{ task.last_state === 2 ? t('status.login_expired') : t('status.normal') }}</div>
-              <i class="detail-stat-icon" :class="task.last_state === 2 ? 'fa-solid fa-user-lock' : 'fa-solid fa-circle-check'" :style="{ color: task.last_state === 2 ? '#ff9800' : '#4caf50' }"></i>
-            </div>
-            <div v-if="!task.paused && task.last_state !== 2" class="detail-stat-item">
-              <div class="detail-stat-label" v-t="'detail.run_label'"></div>
-              <div class="detail-stat-value" :style="{ color: isDownloading ? '#1d9bf0' : task?.run_state === 2 ? '#ff9800' : '#95989e' }">
-                {{ isDownloading ? t('detail.running') : task?.run_state === 2 ? t('status.waiting') : t('detail.idle') }}
-                <span v-if="!isDownloading && task?.run_state !== 2 && countdownText" class="detail-countdown">{{ countdownText }}</span>
-              </div>
-              <i class="detail-stat-icon" :class="isDownloading ? 'fa-solid fa-bolt' : task?.run_state === 2 ? 'fa-solid fa-clock' : 'fa-solid fa-clock'" :style="{ color: isDownloading ? '#1d9bf0' : task?.run_state === 2 ? '#ff9800' : '#555' }"></i>
-            </div>
-            <div class="detail-stat-item">
-              <div class="detail-stat-label" v-t="'detail.works_label'"></div>
-              <div class="detail-stat-value">{{ task.downloadCount }}</div>
-              <i class="detail-stat-icon fa-solid fa-download" style="color:#555"></i>
-            </div>
-            <div class="detail-stat-item">
-              <div class="detail-stat-label" v-t="'detail.size_label'"></div>
-              <div class="detail-stat-value">{{ formatSize(task.totalSize) }}</div>
-              <i class="detail-stat-icon fa-solid fa-hard-drive" style="color:#555"></i>
-            </div>
-          </div>
-        </div>
-        <div class="card detail-overview-info">
-          <div class="card-header">
-            <h3 class="card-title" v-t="'detail.info_title'"></h3>
-          </div>
-          <div class="config-list">
-            <div class="config-item"><span class="config-label" v-t="'detail.info_task_name'"></span><span class="config-value">{{ task.name }}</span></div>
-            <div class="config-item"><span class="config-label" v-t="'detail.info_task_id'"></span><span class="config-value config-value-mono">{{ task.id }}</span></div>
-            <div class="config-item"><span class="config-label" v-t="'detail.info_provider'"></span><span class="config-value config-value-site"><img :src="'/api/providers/' + task.site + '/icon'" class="config-site-icon"> {{ providerName }} ({{ task.site }})</span></div>
-            <div class="config-item"><span class="config-label" v-t="'detail.info_site'"></span><span class="config-value">{{ getSiteName(task.site) }}</span></div>
-            <div class="config-item"><span class="config-label" v-t="'detail.info_interval'"></span><span class="config-value">{{ formatInterval(task.interval) }}</span></div>
-          </div>
-        </div>
-      </div>
-      <div class="card detail-overview-downloads">
-        <div class="card-header">
-          <h3 class="card-title" v-t="'nav.recent_downloads'"></h3>
-          <a class="card-link" href="#" @click.prevent="activeTab = 'downloads'" v-t="'nav.view_all'"></a>
-        </div>
-        <div class="download-list">
-          <div v-if="overviewDownloads.length === 0" class="empty-downloads" v-t="'empty.no_downloads'"></div>
-          <div v-for="d in overviewDownloads" :key="d.post_id" class="download-row" @click="openDownloadDetail(d)">
-            <div class="dl-icon" :style="{ background: 'rgba(149,152,158,0.1)' }">
-              <i :class="downloadIcon(d)"></i>
-            </div>
-            <div class="dl-info">
-              <div class="dl-name">{{ d.author || 'Unknown' }}</div>
-              <div class="dl-meta">{{ d.desc || 'No description' }}</div>
-            </div>
-            <div class="dl-status">
-              <div class="dl-status-top"><span class="dl-resource">{{ resourceText(d) }}</span> <div :class="d.state === 1 ? 'dl-success' : 'dl-fail'">{{ d.state === 1 ? t('status.completed') : t('status.failed') }}</div></div>
-              <div class="dl-time">{{ formatTime(d.created_at) }}</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <!-- v-show keeps tab state (unsaved config edits) alive across switches,
+         matching the old single-component tab panes. -->
+    <DetailOverviewTab
+      v-show="activeTab === 'overview'"
+      :task="task"
+      :provider="providerMap[task.site]"
+      :downloads="downloads"
+      @select-download="selectedDownload = $event"
+      @show-downloads="activeTab = 'downloads'"
+    />
 
-    <div v-if="activeTab === 'downloads'" class="card">
-      <div class="downloads-header">
-        <h3 v-t="'nav.downloads'"></h3>
-        <button v-if="downloads.length > 0" class="btn btn-danger btn-sm" @click="clearDownloads"><i class="fa-solid fa-trash"></i> {{ t('btn.clear') }}</button>
-      </div>
-      <div class="download-list">
-        <div v-if="downloads.length === 0" class="empty-downloads" v-t="'empty.no_downloads'"></div>
-        <div v-for="d in downloads" :key="d.post_id" class="download-row" @click="openDownloadDetail(d)">
-          <div class="dl-icon" :style="{ background: 'rgba(149,152,158,0.1)' }">
-            <i :class="downloadIcon(d)"></i>
-          </div>
-          <div class="dl-info">
-            <div class="dl-name">{{ d.author || 'Unknown' }}</div>
-            <div class="dl-meta">{{ d.desc || 'No description' }}</div>
-          </div>
-          <div class="dl-status">
-            <div class="dl-status-top"><span class="dl-resource">{{ resourceText(d) }}</span> <div :class="d.state === 1 ? 'dl-success' : d.state === 2 ? 'dl-fail' : 'dl-downloading'">{{ d.state === 1 ? t('status.completed') : d.state === 2 ? t('status.failed') : t('status.downloading') }}</div></div>
-            <div class="dl-time">{{ formatTime(d.created_at) }}</div>
-          </div>
-        </div>
-        <div v-if="hasMore" class="load-more">
-          <button class="btn btn-ghost btn-sm" @click="loadMore">Load More</button>
-        </div>
-      </div>
-    </div>
+    <DetailDownloadsTab
+      v-show="activeTab === 'downloads'"
+      :downloads="downloads"
+      :has-more="hasMore"
+      @select-download="selectedDownload = $event"
+      @load-more="loadMore"
+      @clear="clearDownloads"
+    />
 
-    <div v-if="activeTab === 'config'" class="card">
-      <div class="config-list">
-        <div class="config-item">
-          <span class="config-label">{{ t('task.interval') }}</span>
-          <input class="config-input" type="number" v-model.number="editInterval" min="600" step="60">
-        </div>
-        <template v-if="providerConfigItems.length > 0">
-          <template v-for="item in providerConfigItems" :key="item.key">
-            <div v-if="item.type === 'text'" class="config-item">
-              <span class="config-label">{{ getLocalizedName(item.name) }}</span>
-              <input class="config-input" type="text" v-model="providerConfig[item.key]" :readonly="isImmutable(item)" :placeholder="item.placeholder ? getLocalizedName(item.placeholder) : ''">
-            </div>
-            <div v-else-if="item.type === 'textarea'" class="config-item">
-              <span class="config-label">{{ getLocalizedName(item.name) }}</span>
-              <textarea class="config-input" v-model="providerConfig[item.key]" rows="4" :readonly="isImmutable(item)" :placeholder="item.placeholder ? getLocalizedName(item.placeholder) : ''"></textarea>
-            </div>
-            <div v-else-if="item.type === 'number'" class="config-item">
-              <span class="config-label">{{ getLocalizedName(item.name) }}</span>
-              <input class="config-input" type="number" v-model.number="providerConfig[item.key]" :readonly="isImmutable(item)" :placeholder="item.placeholder ? getLocalizedName(item.placeholder) : ''">
-            </div>
-            <div v-else-if="item.type === 'select'" class="config-item">
-              <span class="config-label">{{ getLocalizedName(item.name) }}</span>
-              <select class="config-input" v-model="providerConfig[item.key]" :disabled="isImmutable(item)">
-                <option v-for="opt in item.values" :key="opt.key" :value="opt.key">{{ getLocalizedName(opt.name) }}</option>
-              </select>
-            </div>
-            <div v-else-if="item.type === 'checkbox'" class="config-item">
-              <span class="config-label">{{ getLocalizedName(item.name) }}</span>
-              <div class="toggle-row" @click="!isImmutable(item) && (providerConfig[item.key] = !providerConfig[item.key])">
-                <div class="toggle-switch" :class="{ on: providerConfig[item.key] }">
-                  <div class="toggle-thumb"></div>
-                </div>
-              </div>
-            </div>
-            <template v-if="item.type === 'checkbox' && item.on && providerConfig[item.key]">
-              <div v-for="sub in item.on" :key="sub.key" class="config-item config-sub">
-                <span class="config-label">{{ getLocalizedName(sub.name) }}</span>
-                <template v-if="sub.type === 'text'"><input class="config-input" type="text" v-model="providerConfig[sub.key]" :readonly="isImmutable(sub)"></template>
-                <template v-else-if="sub.type === 'number'"><input class="config-input" type="number" v-model.number="providerConfig[sub.key]" :readonly="isImmutable(sub)"></template>
-                <template v-else-if="sub.type === 'select'">
-                  <select class="config-input" v-model="providerConfig[sub.key]" :disabled="isImmutable(sub)">
-                    <option v-for="opt in sub.values" :key="opt.key" :value="opt.key">{{ getLocalizedName(opt.name) }}</option>
-                  </select>
-                </template>
-                <template v-else-if="sub.type === 'checkbox'">
-                  <div class="toggle-row" @click="!isImmutable(sub) && (providerConfig[sub.key] = !providerConfig[sub.key])">
-                    <div class="toggle-switch" :class="{ on: providerConfig[sub.key] }"><div class="toggle-thumb"></div></div>
-                  </div>
-                </template>
-              </div>
-            </template>
-            <template v-if="item.type === 'checkbox' && item.off && !providerConfig[item.key]">
-              <div v-for="sub in item.off" :key="sub.key" class="config-item config-sub">
-                <span class="config-label">{{ getLocalizedName(sub.name) }}</span>
-                <template v-if="sub.type === 'text'"><input class="config-input" type="text" v-model="providerConfig[sub.key]" :readonly="isImmutable(sub)"></template>
-                <template v-else-if="sub.type === 'number'"><input class="config-input" type="number" v-model.number="providerConfig[sub.key]" :readonly="isImmutable(sub)"></template>
-                <template v-else-if="sub.type === 'select'">
-                  <select class="config-input" v-model="providerConfig[sub.key]" :disabled="isImmutable(sub)">
-                    <option v-for="opt in sub.values" :key="opt.key" :value="opt.key">{{ getLocalizedName(opt.name) }}</option>
-                  </select>
-                </template>
-                <template v-else-if="sub.type === 'checkbox'">
-                  <div class="toggle-row" @click="!isImmutable(sub) && (providerConfig[sub.key] = !providerConfig[sub.key])">
-                    <div class="toggle-switch" :class="{ on: providerConfig[sub.key] }"><div class="toggle-thumb"></div></div>
-                  </div>
-                </template>
-              </div>
-            </template>
-          </template>
-        </template>
-        <div v-else class="empty-downloads" v-t="'modal.no_config'"></div>
-      </div>
-      <div class="config-actions">
-        <button v-if="configDirty" class="btn btn-primary" @click="saveConfig"><i class="fa-solid fa-check"></i> {{ t('btn.save') }}</button>
-        <button class="btn btn-danger" @click="deleteTask"><i class="fa-solid fa-trash"></i> {{ t('btn.delete') }}</button>
-      </div>
-    </div>
+    <DetailConfigTab v-show="activeTab === 'config'" :task="task" :provider="providerMap[task.site]" />
 
-    <div v-if="activeTab === 'logs'" class="card">
-      <div class="logs-list">
-        <div v-if="taskLogs.length === 0" class="empty-downloads" v-t="'empty.no_logs'"></div>
-        <div v-for="log in taskLogs" :key="log.id" class="log-entry" :class="'log-level-bg-' + log.level">
-          <span class="log-time">{{ formatTime(log.time) }}</span>
-          <span class="log-message">{{ log.message }}</span>
-        </div>
-      </div>
-    </div>
+    <DetailLogsTab v-show="activeTab === 'logs'" :logs="taskLogs" />
   </div>
   <div v-if="taskLoading" class="empty-state" v-t="'empty.loading'"></div>
   <div v-else-if="!task" class="empty-state"><p>Task not found</p></div>
 
-  <!-- Confirm Dialog -->
-  <div v-if="showConfirm" class="dl-overlay" @click.self="cancelConfirm">
-    <div class="confirm-card" @click.stop>
-      <p class="confirm-text">{{ t('btn.delete') }}?</p>
-      <div class="confirm-actions">
-        <button class="btn btn-ghost btn-sm" @click="cancelConfirm">{{ t('btn.cancel') }}</button>
-        <button class="btn btn-danger btn-sm" @click="doConfirm"><i class="fa-solid fa-trash"></i> {{ t('btn.delete') }}</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Download Detail Overlay -->
-  <div v-if="selectedDownload" class="dl-overlay" @click.self="closeDownloadDetail">
-    <div class="dl-overlay-card" @click.stop>
-      <button class="dl-overlay-close" @click="closeDownloadDetail"><i class="fa-solid fa-xmark"></i></button>
-      <div class="dl-overlay-layout">
-        <div class="dl-overlay-preview">
-          <div v-if="selectedDownload.state === 0 || selectedDownload.state === 3" class="dl-preview-loading">
-            <div class="dl-spinner"></div>
-          </div>
-          <div v-else-if="selectedDownload.state === 2" class="dl-preview-failed">
-            <i class="fa-solid fa-xmark"></i>
-          </div>
-          <template v-else-if="currentMedia">
-            <button v-if="overlayFiles.length > 1 && mediaIndex > 0" class="dl-arrow dl-arrow-left" @click.stop="prevMedia"><i class="fa-solid fa-chevron-left"></i></button>
-            <div class="dl-preview-media">
-              <img v-if="currentMedia.type === 'image'" :src="'/api/tasks/' + route.params.id + '/preview/' + selectedDownload.post_id + '/' + currentMedia.filename">
-              <video v-else controls :src="'/api/tasks/' + route.params.id + '/preview/' + selectedDownload.post_id + '/' + currentMedia.filename"></video>
-            </div>
-            <button v-if="overlayFiles.length > 1 && mediaIndex < overlayFiles.length - 1" class="dl-arrow dl-arrow-right" @click.stop="nextMedia"><i class="fa-solid fa-chevron-right"></i></button>
-            <div v-if="overlayFiles.length > 1" class="dl-counter">{{ mediaIndex + 1 }} / {{ overlayFiles.length }}</div>
-          </template>
-          <div v-else class="dl-preview-failed">
-            <i class="fa-solid fa-file"></i>
-          </div>
-        </div>
-        <div class="dl-overlay-info">
-          <h3 class="dl-overlay-title">{{ selectedDownload.author || 'Unknown' }}</h3>
-          <div class="dl-overlay-url" v-if="selectedDownload.post_id"><a :href="safeUrl(getDownloadUrl(selectedDownload))" target="_blank" rel="noopener noreferrer">{{ getDownloadUrl(selectedDownload) }}</a></div>
-          <p class="dl-overlay-desc">{{ selectedDownload.desc || 'No description' }}</p>
-          <div class="dl-overlay-meta">
-            <div class="dl-meta-item"><span class="dl-meta-label" v-t="'overlay.download_time'"></span><span class="dl-meta-value">{{ formatTime(selectedDownload.created_at) }}</span></div>
-            <div class="dl-meta-item"><span class="dl-meta-label" v-t="'overlay.resources'"></span><span class="dl-meta-value">{{ selectedDownload.files?.length || 0 }}</span></div>
-            <div class="dl-meta-item"><span class="dl-meta-label" v-t="'overlay.total_size'"></span><span class="dl-meta-value">{{ formatSize(selectedDownload.files?.reduce((s: number, f: any) => s + (f.fileSize || 0), 0) || 0) }}</span></div>
-            <div class="dl-meta-item"><span class="dl-meta-label" v-t="'overlay.metadata'"></span><span class="dl-meta-value dl-meta-link" @click="showJson = true" v-t="'overlay.view'"></span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- JSON Viewer Overlay -->
-    <div v-if="showJson" class="dl-overlay" @click.self="showJson = false">
-      <div class="json-overlay-card" @click.stop>
-        <div class="json-overlay-header"><button class="dl-overlay-close" @click="showJson = false"><i class="fa-solid fa-xmark"></i></button></div>
-        <pre class="json-viewer">{{ jsonPreview }}</pre>
-      </div>
-    </div>
-  </div>
+  <DownloadDetailOverlay :download="selectedDownload" @close="selectedDownload = null" />
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, computed, onMounted, onUnmounted, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { t, getLocale } from '../locales/index';
-import { safeUrl } from '../utils';
-import { useNow } from '../composables/useNow';
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import { t } from '../locales/index';
 import { useEventStream } from '../composables/useEventStream';
-import { formatInterval, formatSize, taskCountdownText, applyApiProgress, applyProgressEvent } from '../composables/taskDisplay';
+import { applyApiProgress, applyProgressEvent } from '../composables/taskDisplay';
+import DetailOverviewTab from './detail/DetailOverviewTab.vue';
+import DetailDownloadsTab from './detail/DetailDownloadsTab.vue';
+import DetailConfigTab from './detail/DetailConfigTab.vue';
+import DetailLogsTab from './detail/DetailLogsTab.vue';
+import DownloadDetailOverlay from '../components/DownloadDetailOverlay.vue';
 
 const route = useRoute();
-const router = useRouter();
 const task = ref<any>(null);
 const taskLoading = ref(true);
 const downloads = ref<any[]>([]);
@@ -273,28 +59,7 @@ const offset = ref(0);
 const activeTab = ref('overview');
 const taskLogs = ref<any[]>([]);
 const providerMap = ref<Record<string, any>>({});
-
-function getSiteName(site: string): string {
-  const p = providerMap.value[site];
-  if (!p) return site;
-  const name = p.site;
-  if (typeof name === 'string') return name;
-  const locale = getLocale();
-  if (name[locale]) return name[locale];
-  if (name['en-US']) return name['en-US'];
-  return (Object.values(name)[0] as string) || site;
-}
-
-const providerName = computed(() => {
-  const p = providerMap.value[task.value?.site];
-  if (!p) return task.value?.site || '';
-  const name = p.name;
-  if (typeof name === 'string') return name;
-  const locale = getLocale();
-  if (name[locale]) return name[locale];
-  if (name['en-US']) return name['en-US'];
-  return (Object.values(name)[0] as string) || '';
-});
+const selectedDownload = ref<any>(null);
 
 const tabs = [
   { key: 'overview', label: 'detail.tab_overview' },
@@ -303,206 +68,7 @@ const tabs = [
   { key: 'logs', label: 'detail.tab_logs' },
 ];
 
-const overviewDownloads = computed(() => {
-  return downloads.value
-    .filter(d => d.state !== 3 && d.state !== 0)
-    .slice(0, 10);
-});
-
-const selectedDownload = ref<any>(null);
-const mediaIndex = ref(0);
-const showJson = ref(false);
-const jsonPreview = computed(() => {
-  if (!selectedDownload.value) return '';
-  const raw = selectedDownload.value.data_json?.raw;
-  return raw ? JSON.stringify(raw, null, 2) : 'No metadata available';
-});
-function openDownloadDetail(d: any) { selectedDownload.value = d; mediaIndex.value = 0; }
-function closeDownloadDetail() { selectedDownload.value = null; }
-
-const isDownloading = computed(() => {
-  if (!task.value || task.value.paused) return false;
-  return task.value.run_state === 1;
-});
-
-const providerConfig = reactive<Record<string, any>>({});
-const providerConfigSnapshot = ref<Record<string, any>>({});
-const editInterval = ref(1800);
-const editIntervalSnapshot = ref(1800);
-
-interface ConfigItem {
-  key: string;
-  name: string | Record<string, string>;
-  type: string;
-  placeholder?: string | Record<string, string>;
-  default?: any;
-  immutable?: boolean;
-  password?: boolean;
-  qrcode?: boolean;
-  values?: { key: string; name: string | Record<string, string> }[];
-  on?: ConfigItem[];
-  off?: ConfigItem[];
-}
-
-const providerConfigItems = computed<ConfigItem[]>(() => {
-  const items = (providerMap.value[task.value?.site]?.config as ConfigItem[]) || [];
-  // Cookies are login state (managed by the "登录" dialog), not task config.
-  return items.filter(item => item.type !== 'cookies' && item.key !== 'cookies');
-});
-
-function isImmutable(item: ConfigItem): boolean {
-  return item.immutable === true;
-}
-
-const configDirty = computed(() => {
-  if (editInterval.value !== editIntervalSnapshot.value) return true;
-  for (const item of providerConfigItems.value) {
-    if (isImmutable(item)) continue;
-    if (providerConfig[item.key] !== providerConfigSnapshot.value[item.key]) return true;
-  }
-  return false;
-});
-
-function getLocalizedName(name: string | Record<string, string>): string {
-  if (typeof name === 'string') return name;
-  const locale = getLocale();
-  if (name[locale]) return name[locale];
-  if (name['en-US']) return name['en-US'];
-  return (Object.values(name)[0] as string) || '';
-}
-
-function initProviderConfig(data: Record<string, any>) {
-  editInterval.value = task.value?.interval || 1800;
-  editIntervalSnapshot.value = editInterval.value;
-  Object.keys(providerConfig).forEach(key => delete providerConfig[key]);
-  for (const item of providerConfigItems.value) {
-    if ((item as any).password || item.type === 'cookies') {
-      providerConfig[item.key] = '';
-    } else if (data[item.key] !== undefined) {
-      providerConfig[item.key] = data[item.key];
-    } else if (item.default !== undefined) {
-      providerConfig[item.key] = item.default;
-    } else if (item.type === 'checkbox') {
-      providerConfig[item.key] = false;
-    } else if (item.type === 'number') {
-      providerConfig[item.key] = 0;
-    } else {
-      providerConfig[item.key] = '';
-    }
-    if (item.on) {
-      for (const sub of item.on) {
-        if (data[sub.key] !== undefined) providerConfig[sub.key] = data[sub.key];
-        else if (sub.default !== undefined) providerConfig[sub.key] = sub.default;
-        else if (sub.type === 'checkbox') providerConfig[sub.key] = false;
-        else if (sub.type === 'number') providerConfig[sub.key] = 0;
-        else providerConfig[sub.key] = '';
-      }
-    }
-    if (item.off) {
-      for (const sub of item.off) {
-        if (data[sub.key] !== undefined) providerConfig[sub.key] = data[sub.key];
-        else if (sub.default !== undefined) providerConfig[sub.key] = sub.default;
-        else if (sub.type === 'checkbox') providerConfig[sub.key] = false;
-        else if (sub.type === 'number') providerConfig[sub.key] = 0;
-        else providerConfig[sub.key] = '';
-      }
-    }
-  }
-  providerConfigSnapshot.value = { ...providerConfig };
-}
-
-async function saveConfig() {
-  const id = route.params.id as string;
-  const immutableKeys = new Set(providerConfigItems.value.filter(isImmutable).map(item => item.key));
-  const configToSave: Record<string, any> = {};
-  for (const key of Object.keys(providerConfig)) {
-    if (!immutableKeys.has(key)) configToSave[key] = providerConfig[key];
-  }
-  const body: Record<string, any> = { config: configToSave };
-  if (editInterval.value !== editIntervalSnapshot.value) {
-    body.interval = editInterval.value;
-  }
-  try {
-    const res = await fetch(`/api/tasks/${id}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-    if (res.ok) {
-      providerConfigSnapshot.value = { ...providerConfig };
-      editIntervalSnapshot.value = editInterval.value;
-    }
-  } catch (e) {}
-}
-
-const showConfirm = ref(false);
-const confirmAction = ref<any>(null);
-function openConfirm(action: () => void) { confirmAction.value = action; showConfirm.value = true; }
-function doConfirm() { showConfirm.value = false; confirmAction.value?.(); confirmAction.value = null; }
-function cancelConfirm() { showConfirm.value = false; confirmAction.value = null; }
-
-async function deleteTask() {
-  openConfirm(async () => {
-    const id = route.params.id as string;
-    try {
-      await fetch(`/api/tasks/${id}`, { method: 'DELETE' });
-      router.push('/tasks');
-    } catch (e) {}
-  });
-}
-
-const countdownText = computed(() => (task.value ? taskCountdownText(task.value, now.value) : ''));
-
 const hasMore = computed(() => downloads.value.length < totalDownloads.value);
-
-function downloadIcon(d: any) {
-  if (!d.files || d.files.length === 0) return 'fa-solid fa-file';
-  const hasVideo = d.files.some((f: any) => f.type === 'video');
-  const hasImage = d.files.some((f: any) => f.type === 'image');
-  if (hasVideo && hasImage) return 'fa-solid fa-layer-group';
-  if (hasVideo) return 'fa-solid fa-video';
-  return 'fa-solid fa-image';
-}
-
-const overlayFiles = computed(() => {
-  if (!selectedDownload.value?.files) return [];
-  return selectedDownload.value.files.filter((f: any) => f.fileStatus === 'success');
-});
-const currentMedia = computed(() => {
-  return overlayFiles.value[mediaIndex.value] || null;
-});
-function prevMedia() { if (mediaIndex.value > 0) mediaIndex.value--; }
-function nextMedia() { if (mediaIndex.value < overlayFiles.value.length - 1) mediaIndex.value++; }
-
-function getDownloadUrl(d: any) {
-  const dj = d.data_json || {};
-  if (dj.detailUrl) return dj.detailUrl;
-  return '#';
-}
-
-function resourceText(d: any) {
-  if (!d.files) return '-';
-  let photos = 0, videos = 0;
-  d.files.forEach((f: any) => { if (f.type === 'image') photos++; else if (f.type === 'video') videos++; });
-  const parts: string[] = [];
-  if (photos > 0) parts.push(photos + ' ' + t(photos === 1 ? 'count.photo' : 'count.photos'));
-  if (videos > 0) parts.push(videos + ' ' + t(videos === 1 ? 'count.video' : 'count.videos'));
-  return parts.join(' · ') || '-';
-}
-
-function formatTime(timeStr: string) {
-  if (!timeStr) return '';
-  return new Date(timeStr + 'Z').toLocaleString();
-}
-
-async function loadTaskLogs() {
-  const id = route.params.id as string;
-  try {
-    const res = await fetch(`/api/tasks/${id}/logs?limit=100`);
-    const data = await res.json();
-    taskLogs.value = data.items;
-  } catch (e) {}
-}
 
 async function loadTask() {
   const id = route.params.id as string;
@@ -518,9 +84,6 @@ async function loadTask() {
     const map: Record<string, any> = {};
     for (const p of providers) { map[p.id] = p; }
     providerMap.value = map;
-    if (task.value?.config) {
-      initProviderConfig(task.value.config);
-    }
   } catch (e) {}
   taskLoading.value = false;
 }
@@ -535,7 +98,7 @@ async function loadDownloads(append = false) {
     // "load more" get dropped and the list shifts under the user.
     const reqOffset = append ? offset.value : 0;
     const reqLimit = append ? PAGE_SIZE : Math.max(downloads.value.length, PAGE_SIZE);
-    const res = await fetch(`/api/tasks/${id}/downloads?offset=${reqOffset}&limit=${reqLimit}`);
+    const res = await fetch(`/api/downloads?taskId=${id}&offset=${reqOffset}&limit=${reqLimit}`);
     const data = await res.json();
     totalDownloads.value = data.total;
     const items = data.items.map((d: any) => ({ ...d, _open: d.state === 3 || d.state === 0 }));
@@ -556,8 +119,16 @@ async function clearDownloads() {
   totalDownloads.value = 0;
 }
 
+async function loadTaskLogs() {
+  const id = route.params.id as string;
+  try {
+    const res = await fetch(`/api/tasks/${id}/logs?limit=100`);
+    const data = await res.json();
+    taskLogs.value = data.items;
+  } catch (e) {}
+}
+
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
-const now = useNow();
 
 /**
  * Collapse a burst of progress events into a single reload. While a task is

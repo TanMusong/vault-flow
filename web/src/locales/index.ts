@@ -30,4 +30,16 @@ export function getLocale(): string {
   return currentLocale.value;
 }
 
+/**
+ * Resolve a provider/config display name that is either a plain string or a
+ * per-locale map. Shared by every surface that renders provider metadata.
+ */
+export function localizedName(name: string | Record<string, string>): string {
+  if (typeof name === 'string') return name;
+  const locale = getLocale();
+  if (name[locale]) return name[locale];
+  if (name['en-US']) return name['en-US'];
+  return (Object.values(name)[0] as string) || '';
+}
+
 export { messages };
