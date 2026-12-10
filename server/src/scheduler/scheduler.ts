@@ -6,7 +6,6 @@ import { events } from '../events';
 import { config } from '../config';
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
-const queueCheckTimer = { timer: null as ReturnType<typeof setTimeout> | null };
 
 /** Login-expired tasks stop their schedule timer (like paused) until the user re-logs in. */
 function isStopped(task: Task): boolean {
@@ -38,7 +37,8 @@ async function executeAndReschedule(taskId: string): Promise<void> {
 	if (getRunningCount() >= config.maxRunningTasks) {
 		await store.setTaskRunState(taskId, { run_state: 2 });
 		console.log(`[scheduler] Task "${current.name}" queued (${getRunningCount()}/${config.maxRunningTasks} slots used)`);
-		scheduleQueueCheck();
+		// A slot may have freed between the check and here.
+		kickQueue();
 		return;
 	}
 
@@ -46,6 +46,12 @@ async function executeAndReschedule(taskId: string): Promise<void> {
 	try {
 		await runTask(taskId);
 	} catch (err) {
+		if ((err as Error).message === 'error.no_slot') {
+			// Lost the race for the last slot — queue instead of failing.
+			await store.setTaskRunState(taskId, { run_state: 2 });
+			console.log(`[scheduler] Task "${current.name}" queued (slots taken mid-run)`);
+			return;
+		}
 		console.error(`[scheduler] Task ${taskId} failed:`, (err as Error).message);
 		store.addLog(taskId, 'error', `Scheduler run failed: ${(err as Error).message}`);
 	}
@@ -60,7 +66,8 @@ async function executeAndReschedule(taskId: string): Promise<void> {
 		await store.setTaskRunState(taskId, { nextRun });
 		events.emitSchedulerUpdated(taskId, nextRun);
 	}
-	scheduleQueueCheck();
+	// A run just freed a slot — start the next waiting task immediately.
+	kickQueue();
 }
 
 function scheduleTask(task: Task, immediate?: boolean): void {
@@ -80,12 +87,30 @@ function scheduleTask(task: Task, immediate?: boolean): void {
 	console.log(`[scheduler] Task "${task.name}" scheduled in ${Math.round(delay / 1000)}s`);
 }
 
-function scheduleQueueCheck(): void {
-	if (queueCheckTimer.timer) return;
-	queueCheckTimer.timer = setTimeout(() => {
-		queueCheckTimer.timer = null;
-		void processQueue().catch((err) => console.error('[scheduler] processQueue failed:', (err as Error).message));
-	}, 2000);
+// ─── Waiting-task queue (event-driven) ──────────────────────────────
+//
+// No polling: the queue drains whenever a run frees a slot (executeAnd-
+// Reschedule's tail) or a task is queued. A tiny re-entrancy guard keeps two
+// finishing runs from dequeuing the same waiting task.
+
+let queueBusy = false;
+let queuePending = false;
+
+function kickQueue(): void {
+	if (queueBusy) {
+		queuePending = true;
+		return;
+	}
+	queueBusy = true;
+	void processQueue()
+		.catch((err) => console.error('[scheduler] processQueue failed:', (err as Error).message))
+		.finally(() => {
+			queueBusy = false;
+			if (queuePending) {
+				queuePending = false;
+				kickQueue();
+			}
+		});
 }
 
 async function processQueue(): Promise<void> {
@@ -130,7 +155,6 @@ async function startAll(): Promise<void> {
 function stopAll(): void {
 	for (const [id] of timers) clearTask(id);
 	timers.clear();
-	if (queueCheckTimer.timer) { clearTimeout(queueCheckTimer.timer); queueCheckTimer.timer = null; }
 }
 
 export { scheduleTask, clearTask, rescheduleTask, startAll, stopAll };

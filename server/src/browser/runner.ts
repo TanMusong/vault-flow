@@ -88,7 +88,10 @@ function createProviderContext(taskId: string, cfg: TaskConfig, site: string, st
 
 async function runTask(taskId: string): Promise<TaskResult> {
 	if (runningTasks.has(taskId)) throw new Error('error.task_running');
-	// Reserve the slot synchronously before any await to prevent TOCTOU races.
+	// Capacity is enforced in the same synchronous block as the claim — the
+	// scheduler's earlier check can race other ticks (TOCTOU).
+	if (runningTasks.size >= config.maxRunningTasks) throw new Error('error.no_slot');
+	// Reserve the slot synchronously before any await.
 	runningTasks.add(taskId);
 	try {
 		const task = await store.getTask(taskId);
