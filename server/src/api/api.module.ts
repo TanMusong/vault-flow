@@ -9,9 +9,8 @@ import { DownloadsController } from './downloads.controller';
 import { LogsController } from './logs.controller';
 import { EventsController } from './events.controller';
 import { VerifyController } from './verify.controller';
-import { GlobalController } from './global.controller';
+import { MetaController } from './meta.controller';
 import { PreviewController } from './preview.controller';
-import { InfoController } from './info.controller';
 import { SetupController } from './setup.controller';
 import { EnvironmentController } from './environment.controller';
 
@@ -25,9 +24,8 @@ import { EnvironmentController } from './environment.controller';
     LogsController,
     EventsController,
     VerifyController,
-    GlobalController,
+    MetaController,
     PreviewController,
-    InfoController,
     SetupController,
     EnvironmentController,
   ],

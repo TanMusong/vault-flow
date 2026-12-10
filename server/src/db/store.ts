@@ -378,33 +378,6 @@ async function resetStaleRunStates(): Promise<number> {
 	);
 }
 
-async function getDownloads(taskId: string, limit?: number, offset?: number): Promise<{ total: number; items: DownloadRecord[] }> {
-	const total = await duck.count('SELECT count(*) AS c FROM downloads WHERE task_id = ?', [taskId]);
-	const columns = `id, task_id, post_id, author, author_id, "desc", state, state_message, files_json, data_json, created_at`;
-	const rows = limit !== undefined
-		? await duck.all<Record<string, unknown>>(
-			`SELECT ${columns} FROM downloads WHERE task_id = ? ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
-			[taskId, limit, offset || 0]
-		)
-		: await duck.all<Record<string, unknown>>(
-			`SELECT ${columns} FROM downloads WHERE task_id = ? ORDER BY created_at DESC, id DESC`,
-			[taskId]
-		);
-	const items = rows.map((r) => ({
-		id: r.id as number,
-		post_id: r.post_id as string,
-		author: r.author as string,
-		author_id: r.author_id as string,
-		desc: r.desc as string,
-		state: r.state as number,
-		state_message: r.state_message as string,
-		files: safeJsonParse<DownloadFile[]>(r.files_json, []),
-		data_json: safeJsonParse<Record<string, unknown>>(r.data_json, {}),
-		created_at: r.created_at as string
-	}));
-	return { total, items };
-}
-
 /**
  * Load only the file list and author folder for a single download record.
  *
@@ -531,40 +504,27 @@ function mapUnifiedRow(r: Record<string, unknown>, taskMap: Map<string, { name: 
 	};
 }
 
-async function getUnifiedDownloads(limit: number, cursor?: string): Promise<{ items: Array<DownloadRecord & { taskId: string; taskName: string; taskSite: string }>; nextCursor: string | null }> {
+/**
+ * Download history — the single query behind the downloads API. Joins task
+ * metadata onto each record; `taskId` filters to one task's downloads.
+ */
+async function getUnifiedDownloads(opts: { limit: number; offset?: number; taskId?: string }): Promise<{ items: Array<DownloadRecord & { taskId: string; taskName: string; taskSite: string }>; total: number }> {
+	const where = opts.taskId ? 'WHERE task_id = ?' : '';
+	const params = opts.taskId ? [opts.taskId] : [];
+	const total = await duck.count(`SELECT count(*) AS c FROM downloads ${where}`, params);
+	const rows = await duck.all<Record<string, unknown>>(
+		`SELECT * FROM downloads ${where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
+		[...params, opts.limit, opts.offset || 0],
+	);
 	const taskMap = new Map<string, { name: string; site: string }>();
 	for (const t of await getTasks()) taskMap.set(t.id, { name: t.name, site: t.site });
-
-	const rows = cursor
-		? await duck.all<Record<string, unknown>>(
-			`SELECT * FROM downloads WHERE (created_at < ? OR (created_at = ? AND id < ?)) ORDER BY created_at DESC, id DESC LIMIT ?`,
-			[...parseCursor(cursor), limit + 1]
-		)
-		: await duck.all<Record<string, unknown>>(
-			`SELECT * FROM downloads ORDER BY created_at DESC, id DESC LIMIT ?`,
-			[limit + 1]
-		);
-
-	const items = rows.slice(0, limit).map((r) => mapUnifiedRow(r, taskMap));
-	const hasMore = rows.length > limit;
-	const lastRow = items[items.length - 1];
-	const nextCursor = hasMore && lastRow ? JSON.stringify({ created_at: lastRow.created_at, id: lastRow.id }) : null;
-	return { items, nextCursor };
-}
-
-function parseCursor(cursor: string): [string, string, number] {
-	try {
-		const c = JSON.parse(cursor) as { created_at: string; id: number };
-		return [c.created_at, c.created_at, c.id];
-	} catch {
-		throw new Error('Invalid cursor');
-	}
+	return { items: rows.map((r) => mapUnifiedRow(r, taskMap)), total };
 }
 
 export type { Task, DownloadData, DownloadRecord, DownloadFile };
 export {
 	init, getTasks, getTask, addTask, generateTaskId, updateTask, setTaskRunState,
-	deleteTask, addDownload, updateDownload, fixStaleDownloading, resetStaleRunStates, getDownloads,
+	deleteTask, addDownload, updateDownload, fixStaleDownloading, resetStaleRunStates,
 	getDownloadByPost, clearDownloads, hasPostDownload, hasSuccessfulDownload, getAllTaskStats,
 	updateStats, updateTaskRunStats, getUnifiedDownloads, toggleTaskPause,
 	addLog, addSystemLog, getLogs, getAllLogs, clearLogs, setCorruptionListener

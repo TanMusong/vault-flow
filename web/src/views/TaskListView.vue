@@ -96,7 +96,7 @@ let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 async function refresh() {
   try {
     const [tasksRes, providersRes] = await Promise.all([
-      fetch('/api/tasks/all'),
+      fetch('/api/tasks'),
       fetch('/api/providers'),
     ]);
     tasks.value = await tasksRes.json();

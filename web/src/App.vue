@@ -154,7 +154,7 @@ const currentLocale = ref(getLocale());
 function switchLocale(code: string) {
   currentLocale.value = code;
   setLocale(code);
-  fetch('/api/locale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale: code }) });
+  fetch('/api/meta', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale: code }) });
   showLangMenu.value = false;
 }
 
@@ -305,7 +305,7 @@ function onSetupSubmitted() {
 
 function startApp() {
   // Initial fetch
-  fetch('/api/locale', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale: currentLocale.value }) });
+  fetch('/api/meta', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ locale: currentLocale.value }) });
   fetchSidebarStats();
   // Browser component check: when Playwright Chromium is missing (desktop
   // first run), block the UI with the download overlay (AGENTS.md §6).
@@ -314,8 +314,8 @@ function startApp() {
     .then((data: { ready?: boolean }) => { if (data.ready === false) environmentMissing.value = true; })
     .catch(() => {});
   // Check core version
-  fetch('/api/version').then(r => r.json()).then(data => {
-    if (data.hasUpdate) coreHasUpdate.value = true;
+  fetch('/api/meta').then(r => r.json()).then(data => {
+    if (data.update?.hasUpdate) coreHasUpdate.value = true;
   }).catch(() => {});
   // Check provider updates
   fetch('/api/providers').then(r => r.json()).then(data => {
@@ -362,7 +362,7 @@ onUnmounted(() => {
 
 async function fetchSidebarStats() {
   try {
-    const res = await fetch('/api/stats/sidebar');
+    const res = await fetch('/api/stats?scope=sidebar');
     const data = await res.json();
     sidebarStats.value = data;
     if (data.serverStartTime) serverStartTime.value = data.serverStartTime;

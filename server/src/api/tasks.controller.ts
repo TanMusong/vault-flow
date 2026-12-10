@@ -54,19 +54,18 @@ export class TasksController {
     private readonly registry: RegistryService,
   ) {}
 
+  /**
+   * List tasks — the single list endpoint.
+   * `?active=1` keeps only unpaused tasks; `?limit=N` caps the result.
+   * Always sorted running-soon-first.
+   */
   @Get('tasks')
-  async getTasks() {
-    const tasks = await this.store.getTasks();
-    return tasks.map(t => {
-      const reg = this.registry.getSite(t.site);
-      return { ...maskTaskConfig(t, reg?.manifest?.config), progress: this.runner.getTaskProgress(t.id) };
-    });
-  }
-
-  @Get('tasks/all')
-  async getAllTasks() {
+  async getTasks(@Query('active') active?: string, @Query('limit') limit?: string) {
     const now = Date.now();
     let tasks = await this.store.getTasks();
+    if (active === '1' || active === 'true') {
+      tasks = tasks.filter(t => !t.paused);
+    }
     tasks.sort(function(a, b) {
       var aRunning = !a.paused && a.next_run && new Date(a.next_run).getTime() <= now;
       var bRunning = !b.paused && b.next_run && new Date(b.next_run).getTime() <= now;
@@ -74,25 +73,9 @@ export class TasksController {
       if (!aRunning && bRunning) return 1;
       return 0;
     });
+    const l = parseInt(limit || '', 10);
+    if (l > 0) tasks = tasks.slice(0, l);
     return tasks.map(t => {
-      const reg = this.registry.getSite(t.site);
-      return { ...maskTaskConfig(t, reg?.manifest?.config), progress: this.runner.getTaskProgress(t.id) };
-    });
-  }
-
-  @Get('tasks/active')
-  async getActiveTasks() {
-    const now = Date.now();
-    let tasks = await this.store.getTasks();
-    tasks = tasks.filter(function(t) { return !t.paused; });
-    tasks.sort(function(a, b) {
-      var aRunning = a.next_run && new Date(a.next_run).getTime() <= now;
-      var bRunning = b.next_run && new Date(b.next_run).getTime() <= now;
-      if (aRunning && !bRunning) return -1;
-      if (!aRunning && bRunning) return 1;
-      return 0;
-    });
-    return tasks.slice(0, 4).map(t => {
       const reg = this.registry.getSite(t.site);
       return { ...maskTaskConfig(t, reg?.manifest?.config), progress: this.runner.getTaskProgress(t.id) };
     });
@@ -288,14 +271,6 @@ export class TasksController {
     await this.store.addLog(id, 'info', paused ? 'Task paused' : 'Task resumed');
     this.events.emitTaskPaused(id, paused);
     return { ok: true, paused };
-  }
-
-  @Get('tasks/:id/downloads')
-  async getTaskDownloads(@Param('id') id: string, @Query('offset') offset?: string, @Query('limit') limit?: string) {
-    const o = Math.max(parseInt(offset || '0', 10) || 0, 0);
-    const l = Math.min(Math.max(parseInt(limit || '20', 10) || 20, 1), 500);
-    const all = await this.store.getDownloads(id, l, o);
-    return { total: all.total, items: all.items };
   }
 
   @Delete('tasks/:id/downloads')

@@ -26,16 +26,4 @@ const config: Config = {
 	get maxConcurrentDownloads(): number { return parseInt(process.env.MAX_CONCURRENT_DOWNLOADS || '', 10) || 5; }
 };
 
-interface GlobalConfig {
-	port: number;
-	downloadDir: string;
-	dbPath: string;
-	providerPath: string;
-	maxRunningTasks: number;
-}
-
-function getGlobal(): GlobalConfig {
-	return { port: config.port, downloadDir: config.downloadDir, dbPath: config.databaseDir, providerPath: config.providerDir, maxRunningTasks: config.maxRunningTasks };
-}
-
-export { config, getGlobal, GlobalConfig, getLocale, setLocale };
+export { config, getLocale, setLocale };

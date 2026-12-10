@@ -3,7 +3,7 @@ import path from 'path';
 import * as store from '../db/store';
 import { events } from '../events';
 import { config } from '../config/manager';
-import { DownloadStatus, FileStatus, MediaType } from '../types';
+import { DownloadStatus, FileStatus } from '../types';
 import type { DownloadData, DownloadFile } from '../types';
 import type {
 	DownloadRequest,

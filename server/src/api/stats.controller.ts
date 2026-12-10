@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Query } from '@nestjs/common';
 import { StoreService } from '../database/store.service';
 
 const SERVER_START_TIME = Date.now();
@@ -7,8 +7,18 @@ const SERVER_START_TIME = Date.now();
 export class StatsController {
   constructor(private readonly store: StoreService) {}
 
+  /** `?scope=sidebar` returns the compact sidebar counters, otherwise the full stats. */
   @Get('stats')
-  async getStats() {
+  async getStats(@Query('scope') scope?: string) {
+    if (scope === 'sidebar') {
+      const { totalCompleted, taskRunsSuccess, taskRunsFailed } = await this.store.getAllTaskStats();
+      return {
+        serverStartTime: SERVER_START_TIME,
+        taskRunsSuccess,
+        taskRunsFailed,
+        totalDownloadsSuccess: totalCompleted,
+      };
+    }
     const now = Date.now();
     const tasks = await this.store.getTasks();
     let enabled = 0;
@@ -26,16 +36,5 @@ export class StatsController {
     else if (totalSize >= 1024) sizeStr = (totalSize / 1024).toFixed(1) + ' KB';
     else sizeStr = totalSize + ' B';
     return { total: tasks.length, enabled, running, waiting, completed: totalCompleted, totalSize: sizeStr };
-  }
-
-  @Get('stats/sidebar')
-  async getSidebarStats() {
-    const { totalCompleted, taskRunsSuccess, taskRunsFailed } = await this.store.getAllTaskStats();
-    return {
-      serverStartTime: SERVER_START_TIME,
-      taskRunsSuccess,
-      taskRunsFailed,
-      totalDownloadsSuccess: totalCompleted,
-    };
   }
 }

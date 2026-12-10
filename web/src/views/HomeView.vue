@@ -283,8 +283,8 @@ async function refresh() {
   try {
     const [statsRes, tasksRes, dlRes, providersRes] = await Promise.all([
       fetch('/api/stats'),
-      fetch('/api/tasks/active'),
-      fetch('/api/downloads/recent'),
+      fetch('/api/tasks?active=1&limit=4'),
+      fetch('/api/downloads?limit=8'),
       fetch('/api/providers'),
     ]);
     stats.value = await statsRes.json();
@@ -294,7 +294,7 @@ async function refresh() {
     for (const t of tasks.value) {
       if (t.progress) t._progress = t.progress.processed + '/' + t.progress.total;
     }
-    downloads.value = await dlRes.json();
+    downloads.value = (await dlRes.json()).items;
     const providers = await providersRes.json();
     const map: Record<string, string | Record<string, string>> = {};
     for (const p of providers) { map[p.id] = p.site; }

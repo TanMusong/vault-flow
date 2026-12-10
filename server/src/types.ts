@@ -70,11 +70,3 @@ export interface SiteInfo {
   icon: string;
   enabled: boolean;
 }
-
-export interface GlobalConfig {
-  port: number;
-  downloadDir: string;
-  dbPath: string;
-  maxConcurrent: number;
-  maxRunningTasks: number;
-}
