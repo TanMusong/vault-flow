@@ -1,7 +1,7 @@
 import path from 'path';
 import fs from 'fs';
 import * as duck from './duck';
-import { config } from '../config/manager';
+import { config } from '../config';
 import { SCHEMA } from './schema';
 import { verifyDatabaseIntegrity, setCorruptionListener } from './corruption';
 import { loadPostIndex } from './post-index';

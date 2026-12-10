@@ -2,7 +2,7 @@ import { chromium } from 'playwright';
 import type { Browser, BrowserContext } from 'playwright';
 import fs from 'fs';
 import path from 'path';
-import { config } from '../config/manager';
+import { config } from '../config';
 
 /**
  * Owns the single Playwright browser process and the per-key BrowserContexts

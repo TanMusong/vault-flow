@@ -3,7 +3,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { LocalizedString } from '@vault-flow/provider-api';
-import { config } from '../config/manager';
+import { config } from '../config';
 import { EventHubService } from '../events/event-hub.service';
 
 interface VersionCheckResponse {

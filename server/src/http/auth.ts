@@ -3,7 +3,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import type { Request, Response, NextFunction } from 'express';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { getActivePaths } from '../config/paths';
+import { getActivePaths } from '../config';
 
 /**
  * API token + request auth.

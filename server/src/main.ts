@@ -9,7 +9,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { AppModule } from './app.module';
 import { isReady, getInitStatus, setSetupRequired } from './init-status';
 import { stopAll as stopScheduler } from './scheduler/scheduler';
-import { resolvePaths, setActivePaths, setInstallRoot, setSuggestedDownloadDir } from './config/paths';
+import { resolvePaths, setActivePaths, setInstallRoot, setSuggestedDownloadDir } from './config';
 import { configureAuth, authMiddleware, attachWebClient, getApiToken } from './http/auth';
 import { listenOnSpec } from './http/listen';
 import { registerStartupHook, triggerStartup, runStartupSequence, flushDatabase } from './startup';

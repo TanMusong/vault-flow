@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { config } from '../config/manager';
+import { config } from '../config';
 
 /**
  * Persistent provider install/update state.

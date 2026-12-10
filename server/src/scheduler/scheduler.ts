@@ -3,7 +3,7 @@ import { runTask, getRunningCount } from '../browser/runner';
 import type { Task } from '../types';
 import { TaskState } from '../types';
 import { events } from '../events';
-import { config } from '../config/manager';
+import { config } from '../config';
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 const queueCheckTimer = { timer: null as ReturnType<typeof setTimeout> | null };

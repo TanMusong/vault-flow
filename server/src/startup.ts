@@ -3,7 +3,7 @@ import { beginStep, completeStep, markReady, markError, setSetupRequired } from 
 import { init as initStore, getTasks, fixStaleDownloading, resetStaleRunStates, setCorruptionListener } from './db/store';
 import { init as initRegistry } from './browser/registry';
 import { startAll as startScheduler, stopAll as stopScheduler } from './scheduler/scheduler';
-import { isSetupRequired, saveSetupPaths, setupFields, setActivePaths, type SetupInput } from './config/paths';
+import { isSetupRequired, saveSetupPaths, setupFields, setActivePaths, type SetupInput } from './config';
 import { persistApiToken } from './http/auth';
 import * as duck from './db/duck';
 import { VersionCheckService } from './provider/version-check.service';

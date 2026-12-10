@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as os from 'os';
 import extract from 'extract-zip';
 import { Response } from 'express';
-import { config, getLocale, setLocale } from '../config/manager';
+import { config, getLocale, setLocale } from '../config';
 import { RegistryService } from '../browser/registry.service';
 import { VersionCheckService } from '../provider/version-check.service';
 import { StoreService } from '../database/store.service';

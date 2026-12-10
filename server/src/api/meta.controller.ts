@@ -1,5 +1,5 @@
 import { Controller, Get, Put, Body } from '@nestjs/common';
-import { config, getLocale, setLocale } from '../config/manager';
+import { config, getLocale, setLocale } from '../config';
 import { CoreVersionCheckService } from '../provider/core-version-check.service';
 
 const APP_VERSION = require('../../package.json').version;

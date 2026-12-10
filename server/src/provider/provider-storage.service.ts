@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import { config } from '../config/manager';
+import { config } from '../config';
 
 interface StorageData {
   [key: string]: unknown;

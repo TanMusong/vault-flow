@@ -3,8 +3,8 @@ import { Request, Response } from 'express';
 import path from 'path';
 import fs from 'fs';
 import { StoreService } from '../database/store.service';
-import { config } from '../config/manager';
-import { getActivePaths } from '../config/paths';
+import { config } from '../config';
+import { getActivePaths } from '../config';
 import { FileIndex } from '../db/file-index';
 
 const MIME_MAP: Record<string, string> = {

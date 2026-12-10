@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import * as store from '../db/store';
 import { events } from '../events';
-import { config } from '../config/manager';
+import { config } from '../config';
 import { DownloadStatus, FileStatus } from '../types';
 import type { DownloadData, DownloadFile } from '../types';
 import type {

@@ -5,8 +5,8 @@ import * as store from '../db/store';
 import type { TaskResult } from '../types';
 import { TaskState } from '../types';
 import type { ProviderContext, TaskConfig, DownloadEvent } from '@vault-flow/provider-api';
-import { config } from '../config/manager';
-import { getLocale } from '../config/manager';
+import { config } from '../config';
+import { getLocale } from '../config';
 import { events } from '../events';
 
 const APP_VERSION = require('../../package.json').version;

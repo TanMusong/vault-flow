@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import type { VaultProvider, LocalizedString } from '@vault-flow/provider-api';
-import { config } from '../config/manager';
+import { config } from '../config';
 
 interface ProviderManifest {
 	id: string;
