@@ -1,5 +1,3 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { LocalizedString } from '@vault-flow/provider-api';
@@ -21,13 +19,21 @@ export interface ProviderUpdateInfo {
   changes: string[];
 }
 
-@Injectable()
 export class VersionCheckService {
-  private readonly logger = new Logger(VersionCheckService.name);
+  private readonly logger = { log: console.log, warn: console.warn, error: console.error };
   private updateInfo = new Map<string, ProviderUpdateInfo>();
 
 
-  @Cron(CronExpression.EVERY_12_HOURS)
+  constructor() {
+    // Formerly a @Cron(EVERY_12_HOURS) decorator; unref'd so it never holds
+    // the process open.
+    const timer = setInterval(() => {
+      console.log('Running periodic version check...');
+      void this.checkAllProviders();
+    }, 12 * 60 * 60 * 1000);
+    timer.unref?.();
+  }
+
   async handleCron() {
     this.logger.log('Running periodic version check...');
     await this.checkAllProviders();
@@ -140,3 +146,5 @@ export class VersionCheckService {
     }
   }
 }
+
+export const versionCheck = new VersionCheckService();

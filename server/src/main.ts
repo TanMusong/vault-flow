@@ -1,18 +1,28 @@
-import 'reflect-metadata';
 import { config as loadEnv } from 'dotenv';
 import path from 'path';
 import fs from 'fs';
+import type { Express } from 'express';
+import express from 'express';
+import type { Server } from 'http';
 loadEnv({ path: path.join(__dirname, '..', '.env') });
-import { NestFactory } from '@nestjs/core';
-import { NestExpressApplication } from '@nestjs/platform-express';
-import type { Request, Response, NextFunction } from 'express';
-import { AppModule } from './app.module';
 import { isReady, getInitStatus, setSetupRequired } from './init-status';
-import { stopAll as stopScheduler } from './scheduler/scheduler';
 import { resolvePaths, setActivePaths, setInstallRoot, setSuggestedDownloadDir } from './config';
 import { configureAuth, authMiddleware, attachWebClient, getApiToken } from './http/auth';
 import { listenOnSpec } from './http/listen';
-import { registerStartupHook, triggerStartup, runStartupSequence, flushDatabase } from './startup';
+import { errorMiddleware } from './http/errors';
+import { registerStartupHook, triggerStartup, runStartupSequence, flushDatabase, shutdownTail } from './startup';
+import { stopAll as stopScheduler } from './scheduler/scheduler';
+import { metaRouter } from './api/meta.routes';
+import { setupRouter } from './api/setup.routes';
+import { tasksRouter } from './api/tasks.routes';
+import { downloadsRouter } from './api/downloads.routes';
+import { logsRouter } from './api/logs.routes';
+import { statsRouter } from './api/stats.routes';
+import { eventsRouter } from './api/events.routes';
+import { providersRouter } from './api/providers.routes';
+import { previewRouter } from './api/preview.routes';
+import { verifyRouter } from './api/verify.routes';
+import { environmentRouter } from './api/environment.routes';
 
 export interface StartServerOptions {
 	/**
@@ -45,8 +55,74 @@ export interface RunningServer {
 	close(): Promise<void>;
 }
 
-let running: { app: NestExpressApplication; close: () => Promise<void> } | null = null;
+let running: { close: () => Promise<void> } | null = null;
 let crashHooksInstalled = false;
+
+function buildApp(serveStatic: boolean, staticDir: string): Express {
+	const app = express();
+	app.use(express.json({ limit: '20mb' }));
+
+	// Boot status endpoint — registered before the gate so it works from the very
+	// first moment the web UI loads, even while the API is still initializing.
+	app.get('/api/bootstrap/status', (_req, res) => {
+		res.json(getInitStatus());
+	});
+
+	// Hold all other API traffic until initialization has finished. The setup
+	// endpoints stay reachable so the first-run wizard can complete on a fresh
+	// install, where the startup sequence is deliberately held back.
+	app.use('/api', (req, res, next) => {
+		if (isReady()) return next();
+		// Mounted at /api, so req.path is the stripped suffix ('/setup', not '/api/setup').
+		if (req.path === '/setup') return next();
+		res.status(503).json({ message: 'initializing' });
+	});
+
+	// Restrict CORS: same-origin (SERVE_STATIC / Vite proxy) needs none; allow
+	// only localhost origins (dev Vite proxying cross-port).
+	const allowedOrigins = new Set([
+		`http://localhost:${parseInt(process.env.WEB_PORT || '', 10) || 5000}`,
+		`http://127.0.0.1:${parseInt(process.env.WEB_PORT || '', 10) || 5000}`,
+		`http://localhost:${parseInt(process.env.SERVER_PORT || '', 10) || 3000}`,
+		`http://127.0.0.1:${parseInt(process.env.SERVER_PORT || '', 10) || 3000}`,
+	]);
+	app.use((req, res, next) => {
+		const origin = req.headers.origin;
+		if (origin && allowedOrigins.has(origin)) {
+			res.setHeader('Access-Control-Allow-Origin', origin);
+			res.setHeader('Vary', 'Origin');
+			res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+			res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Api-Key');
+		}
+		if (req.method === 'OPTIONS') {
+			res.status(204).end();
+			return;
+		}
+		next();
+	});
+
+	app.use(authMiddleware);
+
+	if (serveStatic) {
+		attachWebClient(app, staticDir);
+	}
+
+	app.use(metaRouter);
+	app.use(setupRouter);
+	app.use(tasksRouter);
+	app.use(downloadsRouter);
+	app.use(logsRouter);
+	app.use(statsRouter);
+	app.use(eventsRouter);
+	app.use(providersRouter);
+	app.use(previewRouter);
+	app.use(verifyRouter);
+	app.use(environmentRouter);
+
+	// Error handler last — ApiError → { message } with status; anything else 500.
+	app.use(errorMiddleware);
+	return app;
+}
 
 /**
  * Boot the HTTP listener first and run heavy initialization in the background
@@ -68,12 +144,6 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 	const effectivePortSpec = portSpec || '40000-40999';
 	const staticDir = options.staticDir ?? path.join(__dirname, '..', '..', 'web', 'dist');
 
-	const app = await NestFactory.create<NestExpressApplication>(AppModule);
-	// Signal handling is owned below (a shared idempotent close). Nest's
-	// enableShutdownHooks would install a second SIGTERM handler racing us
-	// into app.close() and can abort the shutdown hooks midway.
-	const expressApp = app.getHttpAdapter().getInstance();
-
 	if (options.installRoot) {
 		setInstallRoot(options.installRoot);
 	}
@@ -81,36 +151,7 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 		setSuggestedDownloadDir(options.suggestedDownloadDir);
 	}
 
-	// Boot status endpoint — registered before the gate so it works from the very
-	// first moment the web UI loads, even while the API is still initializing.
-	expressApp.get('/api/bootstrap/status', (_req: Request, res: Response) => {
-		res.json(getInitStatus());
-	});
-
-	// Hold all other API traffic until initialization has finished. The setup
-	// endpoints stay reachable so the first-run wizard can complete on a fresh
-	// install, where the startup sequence is deliberately held back.
-	expressApp.use('/api', (req: Request, res: Response, next: NextFunction) => {
-		if (isReady()) return next();
-		// Mounted at /api, so req.path is the stripped suffix ('/setup', not '/api/setup').
-		if (req.path === '/setup') return next();
-		res.status(503).json({ message: 'initializing' });
-	});
-
-	// Restrict CORS: same-origin (SERVE_STATIC / Vite proxy) needs none; allow only localhost origins.
-	app.enableCors({
-		origin: [
-			`http://localhost:${parseInt(process.env.WEB_PORT || '', 10) || 5000}`,
-			`http://127.0.0.1:${parseInt(process.env.WEB_PORT || '', 10) || 5000}`,
-			`http://localhost:${parseInt(process.env.SERVER_PORT || '', 10) || 3000}`,
-			`http://127.0.0.1:${parseInt(process.env.SERVER_PORT || '', 10) || 3000}`,
-		],
-	});
-	app.use(authMiddleware);
-
-	if (serveStatic) {
-		attachWebClient(app, staticDir);
-	}
+	const app = buildApp(serveStatic, staticDir);
 
 	// First-run path setup: when the three directories are not configured yet
 	// (env or config file), hold the startup sequence back until the wizard in
@@ -122,10 +163,10 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 		setSetupRequired(true);
 	}
 	registerStartupHook(() => {
-		void runStartupSequence(app);
+		void runStartupSequence();
 	});
 
-	const port = await listenOnSpec(app, effectivePortSpec, host);
+	const { server, port } = await listenOnSpec(app, effectivePortSpec, host);
 	console.log(`Server running at http://${host}:${port}`);
 
 	if (resolvedPaths) {
@@ -140,37 +181,34 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 	let closePromise: Promise<void> | null = null;
 	const close = (): Promise<void> => {
 		if (!closePromise) {
-			syncLog('[shutdown] app.close() starting');
-			// Nest 11 closes the HTTP server in dispose() BEFORE the shutdown
-			// hooks, and server.close() can stall on lingering sockets (idle
-			// keep-alive/SSE). Force-drop them so close() can finish.
-			try {
-				const httpServer = app.getHttpServer() as { closeIdleConnections?: () => void; closeAllConnections?: () => void };
-				httpServer.closeIdleConnections?.();
-				httpServer.closeAllConnections?.();
-			} catch { /* adapter without a server */ }
-			closePromise = app.close()
-				.then(() => {
-					syncLog('[shutdown] app.close() resolved');
-				})
-				.catch((err) => {
-					syncLog(`[shutdown] app.close() failed: ${(err as Error).message || err}`);
-				})
-				.finally(() => {
-					running = null;
-				});
+			closePromise = (async () => {
+				// The database flush comes first — a torn write corrupts the
+				// file, so nothing (not even http teardown) may delay it.
+				stopScheduler();
+				await flushDatabase();
+				syncLog('[shutdown] database flushed and closed');
+				// Force-drop lingering sockets (idle keep-alive/SSE) so the
+				// close below cannot stall.
+				try {
+					(server as Server & { closeAllConnections?: () => void; closeIdleConnections?: () => void }).closeIdleConnections?.();
+					(server as Server & { closeAllConnections?: () => void }).closeAllConnections?.();
+				} catch { /* not available */ }
+				await new Promise<void>((resolve) => server.close(() => resolve()));
+				await shutdownTail();
+				syncLog('[shutdown] cleanup finished');
+			})().catch((err) => {
+				syncLog(`[shutdown] cleanup failed: ${(err as Error).message || err}`);
+			}).finally(() => {
+				running = null;
+			});
 		}
 		return closePromise;
 	};
-	running = { app, close };
+	running = { close };
 
-	// Container stop sends SIGTERM to PID 1. The database flush is done HERE,
-	// first and synchronously-logged: app.close() may stall draining keep-alive
-	// or SSE connections and must never delay the DuckDB close past the kill
-	// deadline (a torn write corrupts the file). The hard bound stays below
-	// the stop grace period (10s by default).
-	// A JS crash must not die mid-write the way an external kill would —
-	// flush the database first, then exit non-zero.
+	// Container stop sends SIGTERM to PID 1. The database flush is done inside
+	// close() first thing after the scheduler stops (see shutdownTail); the
+	// hard bound stays below the stop grace period (10s by default).
 	const crashExit = (kind: string, err: unknown): void => {
 		syncLog(`[shutdown] ${kind}: ${(err as Error)?.stack || err}`);
 		const force = setTimeout(() => process.exit(1), 5000);
@@ -196,24 +234,12 @@ export async function startServer(options: StartServerOptions = {}): Promise<Run
 		process.once(signal, () => {
 			syncLog(`[shutdown] ${signal} received`);
 			const forceExit = setTimeout(() => process.exit(0), 8000);
-			void (async () => {
-				try {
-					stopScheduler();
-					await flushDatabase();
-					syncLog('[shutdown] database flushed and closed');
-					// Best-effort tail (module + browser teardown): bounded so a
-					// short container stop grace still gets a clean exit.
-					await Promise.race([stopServer(), new Promise((r) => setTimeout(r, 2000))]);
-					syncLog('[shutdown] cleanup finished');
-				} catch (err) {
-					syncLog(`[shutdown] cleanup failed: ${(err as Error).message || err}`);
-				} finally {
-					clearTimeout(forceExit);
-					// process.exit can drop pending stdout writes when stdout is a
-					// pipe (container logging) — give them a beat to drain first.
-					setTimeout(() => process.exit(0), 150);
-				}
-			})();
+			void close().finally(() => {
+				clearTimeout(forceExit);
+				// process.exit can drop pending stdout writes when stdout is a
+				// pipe (container logging) — give them a beat to drain first.
+				setTimeout(() => process.exit(0), 150);
+			});
 		});
 	}
 

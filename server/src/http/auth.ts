@@ -1,8 +1,8 @@
 import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-import type { Request, Response, NextFunction } from 'express';
-import type { NestExpressApplication } from '@nestjs/platform-express';
+import express from 'express';
+import type { Express, Request, Response, NextFunction } from 'express';
 import { getActivePaths } from '../config';
 
 /**
@@ -114,11 +114,11 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
  * Desktop mode: the app window exchanges `?token=` for the cookie and is
  * redirected to a clean URL; any other client gets 403.
  */
-export function attachWebClient(app: NestExpressApplication, staticDir: string): void {
+export function attachWebClient(app: Express, staticDir: string): void {
 	// index: false so document routes fall through to the catch-all below,
 	// which is what issues the auth cookie (serve-static would otherwise
 	// answer "/" with index.html and skip it).
-	app.useStaticAssets(staticDir, { index: false });
+	app.use(express.static(staticDir, { index: false }));
 	app.use((req: Request, res: Response, next: NextFunction) => {
 		if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
 		if (desktopMode) {

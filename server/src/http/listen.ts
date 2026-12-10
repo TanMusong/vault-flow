@@ -1,4 +1,5 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Express } from 'express';
+import type { Server } from 'http';
 
 /** Fixed port or `lo-hi` range (random pick per attempt). */
 export function parsePortSpec(spec: string): { fixed?: number; lo: number; hi: number } {
@@ -19,15 +20,21 @@ export function parsePortSpec(spec: string): { fixed?: number; lo: number; hi: n
 }
 
 /** Listen on a fixed port, or pick a random one from the range (EADDRINUSE → retry). */
-export async function listenOnSpec(app: NestExpressApplication, spec: string, host: string): Promise<number> {
+export async function listenOnSpec(app: Express, spec: string, host: string): Promise<{ server: Server; port: number }> {
 	const { fixed, lo, hi } = parsePortSpec(spec);
 	const attempts = fixed ? 1 : 20;
 	let lastError: unknown;
 	for (let i = 0; i < attempts; i++) {
 		const port = fixed ?? (lo + Math.floor(Math.random() * (hi - lo + 1)));
 		try {
-			await app.listen(port, host);
-			return port;
+			const server = await new Promise<Server>((resolve, reject) => {
+				const s = app.listen(port, host, () => {
+					s.removeListener('error', reject);
+					resolve(s);
+				});
+				s.once('error', reject);
+			});
+			return { server, port };
 		} catch (err) {
 			lastError = err;
 			if ((err as NodeJS.ErrnoException).code !== 'EADDRINUSE' || fixed) {

@@ -1,5 +1,3 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
 import fs from 'fs';
 import path from 'path';
 
@@ -51,13 +49,21 @@ async function fetchLatestTag(): Promise<string | null> {
   return null;
 }
 
-@Injectable()
 export class CoreVersionCheckService {
-  private readonly logger = new Logger(CoreVersionCheckService.name);
+  private readonly logger = { log: console.log, warn: console.warn, error: console.error };
   private latest: string | null = null;
   private checkedAt = 0;
 
-  @Cron(CronExpression.EVERY_12_HOURS)
+  constructor() {
+    // Formerly a @Cron(EVERY_12_HOURS) decorator; unref'd so it never holds
+    // the process open.
+    const timer = setInterval(() => {
+      console.log('Running periodic core version check...');
+      void this.check();
+    }, 12 * 60 * 60 * 1000);
+    timer.unref?.();
+  }
+
   async handleCron() {
     this.logger.log('Running periodic core version check...');
     await this.check();
@@ -90,3 +96,5 @@ export class CoreVersionCheckService {
     return info;
   }
 }
+
+export const coreVersionCheck = new CoreVersionCheckService();

@@ -1,14 +1,15 @@
-import type { NestExpressApplication } from '@nestjs/platform-express';
 import { beginStep, completeStep, markReady, markError, setSetupRequired } from './init-status';
 import { init as initStore, getTasks, fixStaleDownloading, resetStaleRunStates, setCorruptionListener } from './db/store';
 import { init as initRegistry } from './browser/registry';
+import { shutdownBrowser } from './browser/context-manager';
 import { startAll as startScheduler, stopAll as stopScheduler } from './scheduler/scheduler';
 import { isSetupRequired, saveSetupPaths, setupFields, setActivePaths, type SetupInput } from './config';
 import { persistApiToken } from './http/auth';
 import * as duck from './db/duck';
-import { VersionCheckService } from './provider/version-check.service';
-import { CoreVersionCheckService } from './provider/core-version-check.service';
+import { versionCheck } from './provider/version-check.service';
+import { coreVersionCheck } from './provider/core-version-check.service';
 import { sweepInterrupted as sweepInterruptedInstalls } from './provider/install-state';
+import { warmPreviewIndex } from './api/preview.routes';
 
 // ─── First-run setup orchestration ──────────────────────────────────
 //
@@ -56,7 +57,7 @@ export function applySetup(input: SetupInput): void {
  * Heavy initialization after the HTTP listener is up; each step is surfaced
  * to the boot screen in the web UI via /api/bootstrap/status.
  */
-export async function runStartupSequence(app: NestExpressApplication): Promise<void> {
+export async function runStartupSequence(): Promise<void> {
 	try {
 		persistApiToken();
 		setSetupRequired(false);
@@ -93,8 +94,9 @@ export async function runStartupSequence(app: NestExpressApplication): Promise<v
 		console.log('[startup] Initialization complete');
 
 		// Post-ready housekeeping — never blocks or fails startup.
-		app.get(VersionCheckService).checkAllProviders();
-		void app.get(CoreVersionCheckService).check().catch(() => {});
+		warmPreviewIndex();
+		void versionCheck.checkAllProviders();
+		void coreVersionCheck.check().catch(() => {});
 	} catch (err) {
 		markError((err as Error).message);
 		console.error('[startup] Initialization failed:', err);
@@ -105,4 +107,13 @@ export async function runStartupSequence(app: NestExpressApplication): Promise<v
 export async function flushDatabase(): Promise<void> {
 	await duck.drain().catch(() => {});
 	duck.closeAll();
+}
+
+/** Persist browser login state and close the Playwright browser (best-effort). */
+export async function shutdownTail(): Promise<void> {
+	const SHUTDOWN_STEP_TIMEOUT_MS = 5000;
+	await Promise.race([
+		shutdownBrowser().catch(() => {}),
+		new Promise<undefined>((resolve) => setTimeout(resolve, SHUTDOWN_STEP_TIMEOUT_MS)),
+	]);
 }
