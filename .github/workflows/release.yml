@@ -32,6 +32,19 @@ jobs:
           corepack enable
           corepack prepare pnpm@12.21.0 --activate
 
+      - name: Validate version
+        shell: bash
+        run: |
+          # The runtime resolves the app version from the root manifest
+          # (server/src/version.ts) — a tag that disagrees would ship a build
+          # that reports the wrong version to the update check.
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)"
+            exit 1
+          fi
+
       - name: Install dependencies
         shell: bash
         env:
