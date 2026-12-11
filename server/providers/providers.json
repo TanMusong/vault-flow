@@ -58,5 +58,25 @@
     },
     "icon": "instagram.webp",
     "version": "https://github.com/TanMusong/vault-flow-provider-instagram-saved/releases/latest/download/version.json"
+  },
+  {
+    "id": "bluesky-saved",
+    "name": {
+      "zh-CN": "Bluesky收藏下载",
+      "zh-TW": "Bluesky收藏下載",
+      "en-US": "Bluesky Saved Download"
+    },
+    "description": {
+      "zh-CN": "将 Bluesky 收藏转化为下载任务流",
+      "zh-TW": "將 Bluesky 收藏轉化為下載任務流",
+      "en-US": "Convert Bluesky bookmarks to download tasks"
+    },
+    "site": {
+      "zh-CN": "Bluesky",
+      "zh-TW": "Bluesky",
+      "en-US": "Bluesky"
+    },
+    "icon": "bluesky.webp",
+    "version": "https://github.com/TanMusong/vault-flow-provider-bluesky-saved/releases/latest/download/version.json"
   }
 ]
