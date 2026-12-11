@@ -48,7 +48,8 @@ The core program handles task scheduling, execution orchestration, progress trac
 
 On first launch the web UI asks you to confirm the paths below before
 anything runs. Later changes go through the config file or environment
-variables (a settings UI is planned).
+variables (a settings UI is planned). **Docker exception**: the image bakes
+the three paths in, so a container boots straight into the app with no wizard.
 
 - **Desktop (portable)** — only the **download directory** is asked
   (prefilled with the system Downloads folder — Windows/macOS/Linux). The data
@@ -58,8 +59,10 @@ variables (a settings UI is planned).
   folder moves everything with it.
 - **Standalone / Docker** — the **data**, **providers** and **downloads**
   directories are all asked (the download directory defaults to the system
-  Downloads folder) and stored in `~/.vault-flow/config.json`. Docker users
-  can pre-set the three environment variables to skip the wizard entirely.
+  Downloads folder) and stored in `~/.vault-flow/config.json`. The Docker
+  image already sets the three paths (`/app/data`, `/app/downloads`,
+  `/app/providers`); to change them, override the environment variables and
+  keep the volume mounts in sync.
 
 ### Local
 
@@ -124,9 +127,9 @@ WEB_PORT=8080 docker compose up -d
 | `WEB_HOST` | Web UI bind address | 0.0.0.0 |
 | `WEB_PORT` | Web UI port (also used as server port when `SERVE_STATIC=true`) | 5000 |
 | `SERVE_STATIC` | Serve web UI from server (production/Docker mode) | false |
-| `DOWNLOAD_DIR` | Where downloaded files are saved | first-run wizard / config file |
-| `DATA_DIR` | Data directory (database, provider storage, browser state) | first-run wizard / config file |
-| `PROVIDER_DIR` | Where providers are installed | first-run wizard / config file |
+| `DOWNLOAD_DIR` | Where downloaded files are saved | Docker image default `/app/downloads`; else first-run wizard / config file |
+| `DATA_DIR` | Data directory (database, provider storage, browser state) | Docker image default `/app/data`; else first-run wizard / config file |
+| `PROVIDER_DIR` | Where providers are installed | Docker image default `/app/providers`; else first-run wizard / config file |
 | `VAULT_FLOW_CONFIG` | Path-setup config file location | `~/.vault-flow/config.json` |
 | `MAX_RUNNING_TASKS` | Concurrent task limit | 2 |
 | `MAX_CONCURRENT_DOWNLOADS` | Concurrent file download limit | 5 |

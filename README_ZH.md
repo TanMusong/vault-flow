@@ -46,10 +46,10 @@ Vault Flow 是一个自托管的自动化平台。它按配置的间隔周期性
 
 ### 首次启动设置
 
-首次启动时 Web 界面会要求确认路径，确认保存前应用不会开始运行。后续修改请改配置文件或环境变量（设置界面在规划中）。
+首次启动时 Web 界面会要求确认路径，确认保存前应用不会开始运行。后续修改请改配置文件或环境变量（设置界面在规划中）。**Docker 例外**：镜像内已固化三个路径，启动直接进主页，无此向导。
 
 - **桌面端（绿色便携）**——只设置**下载目录**（预填**系统下载目录**，Windows/macOS/Linux 通用）。数据目录与数据源目录固定在程序旁（`{程序目录}/data`、`{程序目录}/providers`），向导中**不显示**。选择记入 `{程序目录}/data/config.json`，整个文件夹挪走即全部带走。
-- **独立 / Docker**——**数据**、**数据源**、**下载**三个目录都可设置（下载目录默认为系统下载目录），记入 `~/.vault-flow/config.json`。Docker 用户可预置三个环境变量跳过向导。
+- **独立 / Docker**——**数据**、**数据源**、**下载**三个目录都可设置（下载目录默认为系统下载目录），记入 `~/.vault-flow/config.json`。Docker 镜像已内置三个路径（`/app/data`、`/app/downloads`、`/app/providers`）；要改路径请设置同名环境变量并同步调整挂载。
 
 ### 本地运行
 
@@ -108,9 +108,9 @@ WEB_PORT=8080 docker compose up -d
 | `WEB_HOST` | Web UI 绑定地址 | 0.0.0.0 |
 | `WEB_PORT` | Web UI 端口（`SERVE_STATIC=true` 时同时作为服务端口） | 5000 |
 | `SERVE_STATIC` | 由服务端托管前端页面（生产/Docker 模式） | false |
-| `DOWNLOAD_DIR` | 下载文件存储目录 | 首次启动向导 / 配置文件 |
-| `DATA_DIR` | 数据目录（数据库、Provider 存储、浏览器状态） | 首次启动向导 / 配置文件 |
-| `PROVIDER_DIR` | Provider 安装目录 | 首次启动向导 / 配置文件 |
+| `DOWNLOAD_DIR` | 下载文件存储目录 | Docker 镜像内置 `/app/downloads`；其余首次启动向导 / 配置文件 |
+| `DATA_DIR` | 数据目录（数据库、Provider 存储、浏览器状态） | Docker 镜像内置 `/app/data`；其余首次启动向导 / 配置文件 |
+| `PROVIDER_DIR` | Provider 安装目录 | Docker 镜像内置 `/app/providers`；其余首次启动向导 / 配置文件 |
 | `VAULT_FLOW_CONFIG` | 路径设置配置文件位置 | `~/.vault-flow/config.json` |
 | `MAX_RUNNING_TASKS` | 最大并发任务数 | 2 |
 | `MAX_CONCURRENT_DOWNLOADS` | 同时下载的文件数上限 | 5 |

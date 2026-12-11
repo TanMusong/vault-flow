@@ -38,14 +38,17 @@ RUN apt-get update && apt-get install -y \
     --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
-# Path variables (DATA_DIR / DOWNLOAD_DIR / PROVIDER_DIR) are deliberately not
-# baked in: docker-compose.yml passes them to skip the first-run wizard, while
-# a bare `docker run` without them enters the wizard on first web visit.
+# All three path variables are baked in so a bare `docker run` boots straight
+# into the app with no first-run wizard; compose (or run flags) can still
+# override them and should keep volume mounts in sync when doing so.
 ENV SERVE_STATIC=true \
     WEB_HOST=0.0.0.0 \
     WEB_PORT=5000 \
     MAX_RUNNING_TASKS=2 \
-    ELECTRON_SKIP_BINARY_DOWNLOAD=1
+    ELECTRON_SKIP_BINARY_DOWNLOAD=1 \
+    DATA_DIR=/app/data \
+    DOWNLOAD_DIR=/app/downloads \
+    PROVIDER_DIR=/app/providers
 
 WORKDIR /app
 

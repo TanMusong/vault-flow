@@ -21,10 +21,6 @@ services:
       WEB_PORT: "${WEB_PORT:-5000}"
       MAX_RUNNING_TASKS: "2"
       API_TOKEN: "${API_TOKEN:-}"
-      # Path preset skips the first-run wizard (remove to let the wizard ask).
-      DATA_DIR: /app/data
-      DOWNLOAD_DIR: /app/downloads
-      PROVIDER_DIR: /app/providers
 
     restart: unless-stopped
 
