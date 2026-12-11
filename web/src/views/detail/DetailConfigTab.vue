@@ -1,4 +1,5 @@
 <template>
+  <!-- 必须保持单根：父级用 v-show 切换页签，多根组件收不到指令，配置块会常驻显示 -->
   <div class="card">
     <div class="config-list">
       <div class="config-item">
@@ -75,14 +76,14 @@
       <button v-if="configDirty" class="btn btn-primary" @click="saveConfig"><i class="fa-solid fa-check"></i> {{ t('btn.save') }}</button>
       <button class="btn btn-danger" @click="deleteTask"><i class="fa-solid fa-trash"></i> {{ t('btn.delete') }}</button>
     </div>
-  </div>
 
-  <ConfirmDialog
-    :visible="showConfirm"
-    :message="t('btn.delete') + '?'"
-    @confirm="doConfirm"
-    @cancel="cancelConfirm"
-  />
+    <ConfirmDialog
+      :visible="showConfirm"
+      :message="t('btn.delete') + '?'"
+      @confirm="doConfirm"
+      @cancel="cancelConfirm"
+    />
+  </div>
 </template>
 
 <script setup lang="ts">
