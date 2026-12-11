@@ -149,9 +149,11 @@ vite.config.ts.timestamp-*
 # js
 dst/
 
-downloads/
-data/
-providers/
+# Portable-mode data dirs live at the repo root only (dev program dir);
+# anchor so nested source dirs like server/providers stay tracked.
+/downloads/
+/data/
+/providers/
 # Desktop packaging output
 desktop/release/
 desktop/ui/
