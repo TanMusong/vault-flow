@@ -5,6 +5,12 @@
         <i class="fa-solid fa-key"></i>
         <span v-t="'btn.login'"></span>
       </button>
+      <!-- Same behaviour as 立即执行: re-runs the task so a network blip that
+           faked a login failure clears without re-entering cookies. -->
+      <button class="btn btn-gray" @click="runDetailTask" :disabled="isDetailDownloading">
+        <i class="fa-solid fa-rotate-right"></i>
+        <span v-t="'btn.retry'"></span>
+      </button>
     </template>
     <template v-else>
       <button class="btn btn-primary" @click="runDetailTask" :disabled="isDetailDownloading">

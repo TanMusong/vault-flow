@@ -36,6 +36,7 @@ const zhTW: Record<string, string> = {
   "btn.pause": "暫停",
   "btn.resume": "恢復",
   "btn.login": "登入",
+  "btn.retry": "重試",
   "btn.delete": "刪除",
   "btn.clear": "清空",
   "btn.save": "保存",

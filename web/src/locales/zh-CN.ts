@@ -36,6 +36,7 @@ const zhCN: Record<string, string> = {
   "btn.pause": "暂停",
   "btn.resume": "恢复",
   "btn.login": "登录",
+  "btn.retry": "重试",
   "btn.delete": "删除",
   "btn.clear": "清空",
   "btn.save": "保存",

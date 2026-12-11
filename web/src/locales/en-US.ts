@@ -36,6 +36,7 @@ const enUS: Record<string, string> = {
   "btn.pause": "Pause",
   "btn.resume": "Resume",
   "btn.login": "Log in",
+  "btn.retry": "Retry",
   "btn.delete": "Delete",
   "btn.clear": "Clear",
   "btn.save": "Save",
